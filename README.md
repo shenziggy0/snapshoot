@@ -1,10 +1,10 @@
+<p align="center">
+  <img src="public/icon.png" width="96" alt="Snapshoot Logo">
+</p>
+
 # Snapshoot
 
 **一款面向 Windows 和 macOS 的一站式截图工具。** 截图后即可标注、钉图、长截图、录屏、OCR 识别和翻译，不必在多个工具之间来回切换。
-
-<p align="center">
-  <img src="public/icon.png" width="112" alt="Snapshoot">
-</p>
 
 <p align="center">
   <a href="https://github.com/shenziggy0/snapshoot/releases/latest">下载最新版</a>
