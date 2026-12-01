@@ -1658,10 +1658,9 @@ export default function Screenshot() {
                             canRedo={redoCount > 0}
                             onUndo={undo}
                             onRedo={redo}
-                            onOcr={() => finish('ocr')}
                             onCardText={() => finish('card_text')}
-                            onTranslate={() => finish('translate')}
                             onInlineTranslate={osType === 'Darwin' ? runInlineTranslate : undefined}
+                            inlineTranslatePending={Boolean(inlineTranslation?.loading)}
                             onRedact={osType === 'Darwin' ? redactSensitive : undefined}
                             redactPending={redactPending}
                             onLongScreenshot={intentRef.current === 'edit' ? undefined : startLongScreenshot}

@@ -247,7 +247,6 @@ fn main() {
             pin::pin_text_content,
             pin::copy_pin_image,
             pin::save_pin_image,
-            pin::ocr_pin_image,
             pin::translate_pin_image
         ])
         .on_system_tray_event(tray_event_handler)

@@ -199,8 +199,6 @@ export default function Pin() {
                 }
                 await invoke('save_pin_image', { path });
                 toast.success(t('pin.saved'), { style: toastStyle });
-            } else if (action === 'ocr') {
-                await invoke('ocr_pin_image');
             } else if (action === 'translate') {
                 await invoke('translate_pin_image');
             } else if (action === 'close') {
@@ -224,7 +222,6 @@ export default function Pin() {
         ['copy', t('pin.copy')],
         ['save', t('pin.save')],
         ['convert', t('capture_card.convert')],
-        ['ocr', t('pin.ocr')],
         ['translate', t('pin.translate')],
         ['annotate', t('pin.annotate')],
         ['sep', ''],

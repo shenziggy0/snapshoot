@@ -23,6 +23,7 @@
 }
 .snap-tool svg { width: 17px; height: 17px; stroke-width: 1.85; }
 .snap-tool:disabled, .snap-record button:disabled { opacity: .38; cursor: default; }
+.snap-tool[aria-busy='true']:disabled { opacity: .8; cursor: progress; }
 .snap-tool:not(:disabled):hover, .snap-option:hover, .snap-editor-mode:hover { background-color: var(--snap-well); }
 .snap-tool:not(:disabled):active, .snap-option:active { transform: scale(.98); transition-duration: var(--snap-press); }
 .snap-tool[aria-pressed='true'] { color: var(--snap-accent); background: var(--snap-accent-soft); }

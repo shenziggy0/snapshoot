@@ -4,7 +4,6 @@ use crate::image_io::{
 };
 use crate::window::{
     image_translate, monitor_at_mouse, mouse_physical_position, new_overlay_builder,
-    recognize_window,
 };
 use crate::pin_desktop::Point;
 use crate::APP;
@@ -359,13 +358,6 @@ pub fn save_pin_image(window: tauri::Window, path: String) -> Result<(), String>
     }
     std::fs::copy(&meta.path, &dest).map_err(|err| err.to_string())?;
     Ok(())
-}
-
-#[tauri::command]
-pub fn ocr_pin_image(window: tauri::Window) -> Result<(), String> {
-    let meta = meta_for(&window)?;
-    copy_pin_file_to_cut(&meta)?;
-    spawn_main(recognize_window)
 }
 
 #[tauri::command]

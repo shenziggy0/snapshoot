@@ -671,7 +671,6 @@
         "pin": {
             "copy": "Copy",
             "save": "Save",
-            "ocr": "OCR",
             "translate": "Translate",
             "opacity": "Opacity",
             "close": "Close",

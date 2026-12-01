@@ -671,7 +671,6 @@
         "pin": {
             "copy": "复制",
             "save": "保存",
-            "ocr": "文字识别",
             "translate": "翻译",
             "opacity": "不透明度",
             "close": "关闭",

@@ -1,21 +1,20 @@
-import { FileText } from 'lucide-react';
 import ToolButton from '../Annotate/ToolButton';
 import {
     Blend,
-    Captions,
     Circle,
     Copy,
     Download,
+    FileText,
     GalleryVerticalEnd,
     Grid3X3,
     Highlighter,
     Languages,
     ListOrdered,
+    LoaderCircle,
     Minus,
     MoveUpRight,
     Pin,
     Redo2,
-    ScanText,
     ShieldCheck,
     Spline,
     Square,
@@ -59,10 +58,9 @@ export default function CaptureToolbar(props) {
         canRedo,
         onUndo,
         onRedo,
-        onOcr,
         onCardText,
-        onTranslate,
         onInlineTranslate,
+        inlineTranslatePending = false,
         onRedact,
         redactPending = false,
         onLongScreenshot,
@@ -157,27 +155,18 @@ export default function CaptureToolbar(props) {
                 >
                     <FileText size={16} />
                 </ToolButton>
-                <ToolButton
-                    title={t('annotate.ocr')}
-                    disabled={longCaptureActive || redactPending}
-                    onClick={onOcr}
-                >
-                    <ScanText size={16} />
-                </ToolButton>
-                <ToolButton
-                    title={t('annotate.translate')}
-                    disabled={longCaptureActive || redactPending}
-                    onClick={onTranslate}
-                >
-                    <Languages size={16} />
-                </ToolButton>
                 {onInlineTranslate && (
                     <ToolButton
-                        title={t('annotate.translate_overlay')}
-                        disabled={longCaptureActive || redactPending}
+                        title={t(inlineTranslatePending ? 'annotate.translating' : 'annotate.translate_overlay')}
+                        busy={inlineTranslatePending}
+                        disabled={longCaptureActive || redactPending || inlineTranslatePending}
                         onClick={onInlineTranslate}
                     >
-                        <Captions size={16} />
+                        {inlineTranslatePending ? (
+                            <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' />
+                        ) : (
+                            <Languages aria-hidden='true' />
+                        )}
                     </ToolButton>
                 )}
                 {onRedact && (
