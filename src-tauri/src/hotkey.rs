@@ -2,7 +2,7 @@ use crate::annotate::screenshot_annotate;
 use crate::config::{get, set};
 use crate::pin::pin_clipboard;
 use crate::screen_record::screen_record_hotkey;
-use crate::window::{input_translate, ocr_recognize, ocr_translate, selection_translate};
+use crate::window::{input_translate, ocr_recognize, ocr_translate, quick_ocr, selection_translate};
 use crate::APP;
 use log::{info, warn};
 use tauri::{AppHandle, GlobalShortcutManager};
@@ -114,6 +114,9 @@ pub fn register_shortcut(shortcut: &str) -> Result<(), String> {
         "hotkey_ocr_recognize" => {
             register(app_handle, "hotkey_ocr_recognize", ocr_recognize, "", false)?
         }
+        "hotkey_quick_ocr" => {
+            register(app_handle, "hotkey_quick_ocr", quick_ocr, "", false)?
+        }
         "hotkey_ocr_translate" => {
             register(app_handle, "hotkey_ocr_translate", ocr_translate, "", false)?
         }
@@ -175,6 +178,9 @@ pub fn register_shortcut(shortcut: &str) -> Result<(), String> {
             ) {
                 shortcut_errors.push(err);
             }
+            if let Err(err) = register(app_handle, "hotkey_quick_ocr", quick_ocr, "", false) {
+                shortcut_errors.push(err);
+            }
             if !shortcut_errors.is_empty() {
                 return Err(shortcut_errors.join("; "));
             }
@@ -209,6 +215,7 @@ pub fn register_shortcut_by_frontend(name: &str, shortcut: &str) -> Result<(), S
             shortcut,
             true,
         )?,
+        "hotkey_quick_ocr" => register(app_handle, "hotkey_quick_ocr", quick_ocr, shortcut, true)?,
         "hotkey_ocr_translate" => register(
             app_handle,
             "hotkey_ocr_translate",

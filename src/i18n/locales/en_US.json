@@ -1,4 +1,18 @@
 {
+    "capture_card": {
+        "convert": "Convert to text",
+        "quick_ocr": "Quick text capture",
+        "text": "Screenshot text",
+        "original": "Original image",
+        "recognizing": "Recognizing…",
+        "empty": "No text found",
+        "copied": "Copied to clipboard",
+        "retry": "Retry",
+        "restore": "Restore card",
+        "release": "Release to dock",
+        "window_error": "Could not resize the card",
+        "no_service": "Enable an OCR service in Settings"
+    },
     "translation": {
         "capture": {
             "start": "Start screenshot",

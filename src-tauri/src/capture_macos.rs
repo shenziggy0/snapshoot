@@ -873,3 +873,42 @@ fn request_screen_recording() {
         let _ = request();
     }
 }
+
+pub(crate) fn pin_displays() -> Vec<crate::pin_desktop::Display> {
+    use crate::pin_desktop::{Display, Rect};
+    // NSScreen supplies the work area after reserving the menu bar and Dock.
+    unsafe {
+        let screens: *mut Object = msg_send![class!(NSScreen), screens];
+        if screens.is_null() {
+            return Vec::new();
+        }
+        let count: usize = msg_send![screens, count];
+        let key: *mut Object =
+            msg_send![class!(NSString), stringWithUTF8String: c"NSScreenNumber".as_ptr()];
+        (0..count).filter_map(|index| {
+            let screen: *mut Object = msg_send![screens, objectAtIndex:index];
+            let description: *mut Object = msg_send![screen, deviceDescription];
+            let number: *mut Object = msg_send![description, objectForKey:key];
+            if number.is_null() {
+                return None;
+            }
+            let id: u32 = msg_send![number, unsignedIntValue];
+            let frame: NsRect = msg_send![screen, frame];
+            let visible: NsRect = msg_send![screen, visibleFrame];
+            let scale: f64 = msg_send![screen, backingScaleFactor];
+            let cg = CGDisplay::new(id).bounds();
+            let px = |value: f64| (value * scale).round() as i32;
+            let bounds = Rect {
+                x: px(cg.origin.x), y: px(cg.origin.y),
+                width: px(frame.size.width) as u32, height: px(frame.size.height) as u32,
+            };
+            let work = Rect {
+                x: bounds.x + px(visible.origin.x - frame.origin.x),
+                y: bounds.y + px(frame.origin.y + frame.size.height - visible.origin.y - visible.size.height),
+                width: px(visible.size.width) as u32,
+                height: px(visible.size.height) as u32,
+            };
+            Some(Display { work, bounds, scale })
+        }).collect()
+    }
+}

@@ -1,8 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { Pin, ScanText } from 'lucide-react';
-import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/api/fs';
-import { appConfigDir, join } from '@tauri-apps/api/path';
-import { convertFileSrc } from '@tauri-apps/api/tauri';
 import { appWindow } from '@tauri-apps/api/window';
 import React, { useState, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
@@ -10,6 +7,7 @@ import { Button } from '@nextui-org/react';
 import { atom, useAtom } from 'jotai';
 
 import WindowControl from '../../components/WindowControl';
+import { loadRecognizePlugins } from '../../utils/recognizeOnce';
 import { store } from '../../utils/store';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
@@ -29,26 +27,7 @@ export default function Recognize() {
     const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState(null);
 
     const loadPluginList = async () => {
-        let temp = {};
-        if (await exists(`plugins/recognize`, { dir: BaseDirectory.AppConfig })) {
-            const plugins = await readDir(`plugins/recognize`, { dir: BaseDirectory.AppConfig });
-            for (const plugin of plugins) {
-                const infoStr = await readTextFile(`plugins/recognize/${plugin.name}/info.json`, {
-                    dir: BaseDirectory.AppConfig,
-                });
-                let pluginInfo = JSON.parse(infoStr);
-                if ('icon' in pluginInfo) {
-                    const appConfigDirPath = await appConfigDir();
-                    const iconPath = await join(
-                        appConfigDirPath,
-                        `/plugins/recognize/${plugin.name}/${pluginInfo.icon}`
-                    );
-                    pluginInfo.icon = convertFileSrc(iconPath);
-                }
-                temp[plugin.name] = pluginInfo;
-            }
-        }
-        setPluginList({ ...temp });
+        setPluginList(await loadRecognizePlugins());
     };
     const loadServiceInstanceConfigMap = async () => {
         const config = {};

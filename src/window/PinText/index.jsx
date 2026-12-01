@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api';
 import React, { useEffect, useState } from 'react';
 
+import { useCardDock } from '../Pin/useCardDock';
 import { useToastStyle } from '../../hooks';
 
 export default function PinText() {
@@ -14,6 +15,7 @@ export default function PinText() {
     const toastStyle = useToastStyle();
     const [text, setText] = useState('');
     const [error, setError] = useState('');
+    const dock = useCardDock((reason) => toast.error(t(String(reason)), { style: toastStyle }));
 
     useEffect(() => {
         document.documentElement.style.background = 'transparent';
@@ -34,17 +36,19 @@ export default function PinText() {
             .catch((reason) => setError(String(reason)));
     }, []);
 
+    if (dock.docked) {
+        return <button className='snap-card-tab' onClick={dock.restore}>{t('capture_card.restore')}</button>;
+    }
     return (
         <div className='fixed inset-0 overflow-hidden p-1.5'>
             <Toaster />
             <div className='snap-note'>
                 <div
                     className='snap-note-heading'
-                    data-tauri-drag-region='true'
+                    {...dock.dragHandlers}
                 >
                     <span
                         className='text-[12px] font-medium'
-                        data-tauri-drag-region='true'
                     >
                         {t('annotate.text')}
                     </span>
@@ -72,6 +76,7 @@ export default function PinText() {
                     {error || text}
                 </div>
             </div>
+            {dock.preview && <span className='snap-card-edge'>{t('capture_card.release')}</span>}
         </div>
     );
 }

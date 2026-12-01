@@ -37,6 +37,31 @@ jobs:
               with:
                   targets: x86_64-pc-windows-msvc
             - run: pnpm install --frozen-lockfile
+            - name: Test screenshot-card docking geometry
+              run: node --test src/window/Pin/dockGeometry.test.js
+            - run: pnpm build
+            - name: Test Windows OCR with two rendered PNGs
+              shell: pwsh
+              run: |
+                  Add-Type -AssemblyName System.Drawing
+                  $fixture = Join-Path $env:RUNNER_TEMP "snapshoot-ocr"
+                  New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+                  $font = [System.Drawing.Font]::new("Arial", 44, [System.Drawing.FontStyle]::Bold)
+                  foreach ($sample in @{ ALPHA = "ALPHA 417"; BRAVO = "BRAVO 729" }.GetEnumerator()) {
+                      $bitmap = [System.Drawing.Bitmap]::new(600, 140)
+                      $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                      try {
+                          $graphics.Clear([System.Drawing.Color]::White)
+                          $graphics.DrawString($sample.Value, $font, [System.Drawing.Brushes]::Black, 26, 30)
+                          $bitmap.Save((Join-Path $fixture ($sample.Key + ".png")), [System.Drawing.Imaging.ImageFormat]::Png)
+                      } finally {
+                          $graphics.Dispose()
+                          $bitmap.Dispose()
+                      }
+                  }
+                  $font.Dispose()
+                  $env:SNAPSHOOT_WINDOWS_OCR_FIXTURES = $fixture
+                  cargo test --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol --target x86_64-pc-windows-msvc windows_ocr_reads_each_explicit_png -- --nocapture
             - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi
             - uses: actions/upload-artifact@v4
               with:

@@ -105,7 +105,7 @@ export async function recognize(data, lang) {
             if (data) return (await recognizeLayout(data, lang)).text.trim();
             return (await invoke('system_ocr', { lang: macOSLanguage(lang) })).trim();
         case 'Windows_NT':
-            result = await invoke('system_ocr', { lang: windowsLangMap[lang] });
+            result = await invoke('system_ocr', { lang: windowsLangMap[lang], data });
             if (lang === Language.auto && (await detect(result)) === Language.zh_cn) {
                 result = result.replaceAll(' ', '');
             } else {

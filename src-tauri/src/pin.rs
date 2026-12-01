@@ -6,6 +6,7 @@ use crate::window::{
     image_translate, monitor_at_mouse, mouse_physical_position, new_overlay_builder,
     recognize_window,
 };
+use crate::pin_desktop::Point;
 use crate::APP;
 use base64::{engine::general_purpose, Engine as _};
 use image::RgbaImage;
@@ -29,6 +30,7 @@ struct PinMeta {
     width: u32,
     height: u32,
     zoom: f64,
+    start_with_text: bool,
 }
 
 #[derive(Serialize)]
@@ -37,6 +39,7 @@ pub struct PinInfo {
     pub width: u32,
     pub height: u32,
     pub zoom: f64,
+    pub start_with_text: bool,
 }
 
 fn pins() -> std::sync::MutexGuard<'static, HashMap<String, PinMeta>> {
@@ -68,7 +71,7 @@ pub fn cleanup_stale_pins() {
 pub fn pin_clipboard() {
     match read_clipboard_rgba() {
         Ok(image) => {
-            if let Err(err) = open_pin_rgba(image) {
+            if let Err(err) = open_pin_rgba(image, false, None) {
                 warn!("pin clipboard image failed: {err}");
             }
         }
@@ -113,12 +116,12 @@ fn read_clipboard_rgba() -> Result<RgbaImage, String> {
 }
 
 pub fn open_pin_dynamic(image: image::DynamicImage) {
-    if let Err(err) = open_pin_rgba(image.to_rgba8()) {
+    if let Err(err) = open_pin_rgba(image.to_rgba8(), false, None) {
         warn!("pin image failed: {err}");
     }
 }
 
-fn open_pin_rgba(image: RgbaImage) -> Result<(), String> {
+fn open_pin_rgba(image: RgbaImage, start_with_text: bool, anchor: Option<Point>) -> Result<(), String> {
     let width = image.width();
     let height = image.height();
     if width == 0 || height == 0 {
@@ -150,8 +153,9 @@ fn open_pin_rgba(image: RgbaImage) -> Result<(), String> {
     let (mouse_x, mouse_y) = mouse_physical_position();
     let cascade = CASCADE.fetch_add(28, Ordering::Relaxed) % 224;
     let mon_pos = monitor.position();
-    let mut x = mouse_x + cascade;
-    let mut y = mouse_y + cascade;
+    let (mut x, mut y) = anchor
+        .map(|point| (point.x.saturating_add((8.0 * scale) as i32), point.y))
+        .unwrap_or((mouse_x + cascade, mouse_y + cascade));
     let max_x = mon_pos.x + mon_size.width as i32 - win_w as i32;
     let max_y = mon_pos.y + mon_size.height as i32 - win_h as i32;
     x = x.clamp(mon_pos.x, max_x.max(mon_pos.x));
@@ -164,6 +168,7 @@ fn open_pin_rgba(image: RgbaImage) -> Result<(), String> {
             width,
             height,
             zoom,
+            start_with_text,
         },
     );
 
@@ -299,11 +304,11 @@ pub fn annotate_pin(window: tauri::Window) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn pin_png_base64(data: String) -> Result<(), String> {
+pub async fn pin_png_base64(data: String, start_with_text: Option<bool>, anchor: Option<Point>) -> Result<(), String> {
     let image = crate::image_io::decode_base64_image(&data).map_err(|err| err.to_string())?;
     let (result, mut reply) = tauri::async_runtime::channel(1);
     spawn_main(move || {
-        let _ = result.try_send(open_pin_rgba(image.to_rgba8()));
+        let _ = result.try_send(open_pin_rgba(image.to_rgba8(), start_with_text.unwrap_or(false), anchor));
     })?;
     reply
         .recv()
@@ -329,6 +334,7 @@ pub fn pin_window_info(window: tauri::Window) -> Result<PinInfo, String> {
         width: meta.width,
         height: meta.height,
         zoom: meta.zoom,
+        start_with_text: meta.start_with_text,
     })
 }
 

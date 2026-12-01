@@ -5,7 +5,7 @@ use crate::APP;
 use log::{info, warn};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use tauri::Manager;
+use tauri::{ClipboardManager, Manager};
 use tauri::Monitor;
 use tauri::Window;
 use tauri::WindowBuilder;
@@ -868,6 +868,29 @@ pub fn hide_screenshot_window() {
     crate::quick_access::show_pending();
 }
 
+#[tauri::command]
+pub fn finish_quick_ocr_selection(request_id: u64) -> Option<u64> {
+    if overlay_gate().snapshot() != (request_id, true) {
+        return None;
+    }
+    hide_screenshot_window();
+    Some(overlay_gate().snapshot().0)
+}
+
+#[tauri::command]
+pub fn copy_quick_ocr(generation: u64, text: String) -> Result<bool, String> {
+    let gate = overlay_gate();
+    if gate.current != generation || text.trim().is_empty() {
+        return Ok(false);
+    }
+    APP.get()
+        .unwrap()
+        .clipboard_manager()
+        .write_text(text)
+        .map_err(|err| err.to_string())?;
+    Ok(true)
+}
+
 pub(crate) fn open_edit_overlay(path: &std::path::Path) -> Option<Window> {
     if crate::long_screenshot::is_active() {
         return None;
@@ -1314,6 +1337,10 @@ fn forward_scroll_windows(
         return Err("scroll input was not delivered".into());
     }
     Ok(())
+}
+
+pub fn quick_ocr() {
+    let _ = open_frozen_overlay("quick_ocr");
 }
 
 pub fn ocr_recognize() {

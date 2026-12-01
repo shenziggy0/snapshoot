@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react';
 import ToolButton from '../Annotate/ToolButton';
 import {
     Blend,
@@ -59,6 +60,7 @@ export default function CaptureToolbar(props) {
         onUndo,
         onRedo,
         onOcr,
+        onCardText,
         onTranslate,
         onInlineTranslate,
         onRedact,
@@ -148,6 +150,13 @@ export default function CaptureToolbar(props) {
                         <Video size={18} />
                     </ToolButton>
                 )}
+                <ToolButton
+                    title={t('capture_card.convert')}
+                    disabled={longCaptureActive || redactPending}
+                    onClick={onCardText}
+                >
+                    <FileText size={16} />
+                </ToolButton>
                 <ToolButton
                     title={t('annotate.ocr')}
                     disabled={longCaptureActive || redactPending}

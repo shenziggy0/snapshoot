@@ -1,3 +1,4 @@
+import { writeText } from '@tauri-apps/api/clipboard';
 import { appWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 import { save } from '@tauri-apps/api/dialog';
 import toast from 'react-hot-toast';
@@ -6,6 +7,9 @@ import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api';
 import React, { useEffect, useRef, useState } from 'react';
 
+import { recognizeOnce } from '../../utils/recognizeOnce';
+import { cardFrame, setCardFrame, useCardDock } from './useCardDock';
+import { fitCard } from './dockGeometry';
 import { useToastStyle } from '../../hooks';
 import { useTheme } from 'next-themes';
 
@@ -37,6 +41,58 @@ export default function Pin() {
     const [zoomText, setZoomText] = useState('');
     const zoomTimer = useRef(0);
     const blobUrlRef = useRef('');
+    const rawImage = useRef('');
+    const imageFrame = useRef(null);
+    const changingView = useRef(false);
+    const [view, setView] = useState('image');
+    const [recognized, setRecognized] = useState(null);
+    const [recognizing, setRecognizing] = useState(false);
+    const [ocrError, setOcrError] = useState('');
+    const showError = (error) => toast.error(t(error?.message || String(error)), { style: toastStyle });
+    const dock = useCardDock(showError);
+
+    async function recognizeCard() {
+        setRecognizing(true);
+        setOcrError('');
+        try {
+            const result = await recognizeOnce(rawImage.current);
+            if (!result) throw new Error('capture_card.empty');
+            setRecognized(result);
+        } catch (error) {
+            setOcrError(error?.message || String(error));
+        } finally {
+            setRecognizing(false);
+        }
+    }
+
+    async function switchView(next) {
+        if (changingView.current) return;
+        changingView.current = true;
+        const previous = await cardFrame().catch(() => null);
+        try {
+            if (!previous) throw new Error('capture_card.window_error');
+            const { displays } = await invoke('pin_desktop');
+            const display = displays.find((area) => previous.x >= area.x && previous.y >= area.y
+                && previous.x < area.x + area.width && previous.y < area.y + area.height) ?? displays[0];
+            if (next === 'text') {
+                const scale = await appWindow.scaleFactor();
+                imageFrame.current = previous;
+                const frame = { ...previous, width: Math.round(350 * scale), height: Math.round(240 * scale) };
+                await setCardFrame(display ? fitCard(frame, display) : frame);
+                setView('text');
+                if (recognized === null && !recognizing) void recognizeCard();
+            } else {
+                const frame = { ...previous, width: imageFrame.current.width, height: imageFrame.current.height };
+                await setCardFrame(display ? fitCard(frame, display) : frame);
+                setView('image');
+            }
+        } catch (error) {
+            if (previous) await setCardFrame(previous).catch(console.error);
+            showError(error);
+        } finally {
+            changingView.current = false;
+        }
+    }
 
     useEffect(() => {
         document.documentElement.style.borderRadius = '0px';
@@ -58,11 +114,13 @@ export default function Pin() {
             if (cancelled) {
                 return;
             }
+            rawImage.current = data;
             infoRef.current = meta;
             zoomRef.current = meta.zoom || 1;
             const objectUrl = base64ToObjectUrl(data);
             blobUrlRef.current = objectUrl;
             setUrl(objectUrl);
+            if (meta.start_with_text) await switchView('text');
             await appWindow.show();
             await appWindow.setFocus();
             await appWindow.setAlwaysOnTop(true);
@@ -126,7 +184,9 @@ export default function Pin() {
     const run = async (action) => {
         setMenu(null);
         try {
-            if (action === 'copy') {
+            if (action === 'convert') {
+                await switchView('text');
+            } else if (action === 'copy') {
                 await invoke('copy_pin_image');
                 toast.success(t('pin.copied'), { style: toastStyle });
             } else if (action === 'save') {
@@ -163,6 +223,7 @@ export default function Pin() {
     const menuItems = [
         ['copy', t('pin.copy')],
         ['save', t('pin.save')],
+        ['convert', t('capture_card.convert')],
         ['ocr', t('pin.ocr')],
         ['translate', t('pin.translate')],
         ['annotate', t('pin.annotate')],
@@ -173,6 +234,42 @@ export default function Pin() {
         ['sep2', ''],
         ['close', t('pin.close')],
     ];
+
+    if (dock.docked) {
+        return <button className='snap-card-tab' onClick={dock.restore}>{t('capture_card.restore')}</button>;
+    }
+
+    if (view === 'text') {
+        return (
+            <div className='snap-card-text'>
+                <Toaster />
+                <div className='snap-card-bar' {...dock.dragHandlers}>
+                    <span>{t('capture_card.text')}</span>
+                    <button onClick={() => switchView('image')}>{t('capture_card.original')}</button>
+                    <button aria-label={t('pin.close')} onClick={() => appWindow.close()}>×</button>
+                </div>
+                {recognizing ? <p role='status'>{t('capture_card.recognizing')}</p> : null}
+                {!recognizing && ocrError ? (
+                    <p role='alert'>{t(ocrError)} <button onClick={recognizeCard}>{t('capture_card.retry')}</button></p>
+                ) : null}
+                {recognized !== null && !recognizing && !ocrError ? (
+                    <>
+                        <textarea aria-label={t('capture_card.text')} value={recognized}
+                            onChange={(event) => setRecognized(event.target.value)} />
+                        <button className='snap-card-copy' onClick={async () => {
+                            try {
+                                await writeText(recognized);
+                                toast.success(t('capture_card.copied'), { style: toastStyle });
+                            } catch (error) {
+                                showError(error);
+                            }
+                        }}>{t('common.write_clipboard')}</button>
+                    </>
+                ) : null}
+                {dock.preview && <span className='snap-card-edge'>{t('capture_card.release')}</span>}
+            </div>
+        );
+    }
 
     return (
         <div className='h-screen w-screen bg-transparent'>
@@ -195,7 +292,7 @@ export default function Pin() {
                 }}
                 src={url}
                 draggable={false}
-                className='fixed inset-0 h-full w-full select-none'
+                className='fixed inset-0 h-full w-full select-none touch-none cursor-grab'
                 style={{
                     opacity,
                     display: loadError ? 'none' : 'block',
@@ -205,16 +302,10 @@ export default function Pin() {
                 onMouseEnter={() => setHover(true)}
                 onMouseLeave={() => setHover(false)}
                 onError={() => setLoadError(t('pin.load_failed'))}
-                onMouseDown={(event) => {
-                    if (event.button !== 0) {
-                        return;
-                    }
-                    setMenu(null);
-                    if (event.detail >= 2) {
-                        void appWindow.close();
-                        return;
-                    }
-                    void appWindow.startDragging();
+                {...dock.dragHandlers}
+                onPointerDown={(event) => {
+                    if (event.button === 0) setMenu(null);
+                    dock.dragHandlers.onPointerDown(event);
                 }}
                 onDoubleClick={(event) => {
                     event.preventDefault();
@@ -227,6 +318,7 @@ export default function Pin() {
                 }}
             />
             ) : null}
+            {dock.preview && <span className='snap-card-edge'>{t('capture_card.release')}</span>}
             {zoomText ? (
                 <div className='pointer-events-none fixed left-1/2 top-3 z-40 -translate-x-1/2 snap-zoom-level text-xs text-white'>
                     {zoomText}

@@ -1,4 +1,18 @@
 {
+    "capture_card": {
+        "convert": "轉文字",
+        "quick_ocr": "快速取字",
+        "text": "截圖文字",
+        "original": "看原圖",
+        "recognizing": "正在辨識…",
+        "empty": "未辨識到文字",
+        "copied": "已複製到剪貼簿",
+        "retry": "重試",
+        "restore": "恢復卡片",
+        "release": "放開以收納",
+        "window_error": "無法調整卡片視窗",
+        "no_service": "請在設定中啟用 OCR 服務"
+    },
     "translation": {
         "common": {
             "pin_window": "視窗置頂",
