@@ -176,7 +176,37 @@ pub fn system_ocr_layout(data: String, lang: Option<String>) -> Result<OcrLayout
 
 #[tauri::command(async)]
 #[cfg(target_os = "windows")]
-pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
+pub async fn system_ocr(lang: String, data: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        match data {
+            Some(data) => recognize_windows_png(&data, &lang),
+            None => recognize_windows_file(&crate::image_io::cut_image_path(), &lang),
+        }
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[cfg(target_os = "windows")]
+fn recognize_windows_png(data: &str, lang: &str) -> Result<String, String> {
+    let image = crate::image_io::decode_base64_image(data).map_err(|err| err.to_string())?;
+    let temp = tempfile::Builder::new().suffix(".png").tempfile().map_err(|err| err.to_string())?;
+    crate::image_io::write_png(temp.path(), &image).map_err(|err| err.to_string())?;
+    recognize_windows_file(temp.path(), lang)
+}
+
+#[cfg(target_os = "windows")]
+fn recognize_windows_file(path: &std::path::Path, lang: &str) -> Result<String, String> {
+    // The OCR worker owns its COM apartment, including in the runner test.
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() };
+        }
+    }
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok() }.map_err(|err| err.to_string())?;
+    let _apartment = Apartment;
     use windows::core::HSTRING;
     use windows::Globalization::Language;
     use windows::Graphics::Imaging::BitmapDecoder;
@@ -187,15 +217,11 @@ pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, St
         err.to_string()
     }
 
-    let mut app_cache_dir_path = cache_dir().ok_or_else(|| "Get Cache Dir Failed".to_string())?;
-    app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
-    app_cache_dir_path.push("pot_screenshot_cut.png");
-    if !app_cache_dir_path.exists() {
+    if !path.is_file() {
         return Err("OCR image is missing".into());
     }
-
-    let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-
+    let path = path.to_string_lossy();
+    let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))
         .map_err(win_err)?
         .get()
@@ -333,5 +359,29 @@ pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, St
             }
         }
         Err(content)
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_ocr_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires Windows en-US OCR and the rendered fixture images"]
+    fn windows_ocr_reads_each_explicit_png() {
+        let dir = std::env::var("SNAPSHOOT_WINDOWS_OCR_FIXTURES").expect("fixture directory");
+        let scan = |name: &str| {
+            let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+            let png = std::fs::read(path).expect("read rendered test image");
+            recognize_windows_png(&general_purpose::STANDARD.encode(png), "en-US")
+                .unwrap_or_else(|err| panic!("Windows en-US OCR for {name}: {err}"))
+        };
+        let first = std::thread::scope(|scope| {
+            let first = scope.spawn(|| scan("ALPHA"));
+            let second = scan("BRAVO");
+            assert!(second.contains("BRAVO 729"), "{second:?}");
+            first.join().unwrap()
+        });
+        assert!(first.contains("ALPHA 417"), "{first:?}");
     }
 }

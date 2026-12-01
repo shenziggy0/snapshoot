@@ -104,3 +104,78 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']) { cursor: poi
 
 [data-slot='content']:has([role='menu'], [role='listbox']) :is([role='menuitem'], [role='menuitemradio'], [role='option']) { color: var(--snap-text); }
 [data-slot='content']:has([role='menu'], [role='listbox']) [data-selected='true'] { color: var(--snap-link); background-color: var(--snap-accent-soft); }
+
+.snap-card-text,
+.snap-card-tab,
+.snap-card-edge {
+    color: var(--snap-fg, CanvasText);
+    background: var(--snap-surface, Canvas);
+    border: 1px solid var(--snap-border, GrayText);
+    border-radius: 8px;
+}
+
+.snap-card-text {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+}
+
+.snap-card-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.snap-note-heading {
+    touch-action: none;
+}
+
+.snap-card-bar span {
+    flex: 1;
+    font-weight: 600;
+}
+
+.snap-card-text button {
+    padding: 3px 7px;
+    border: 1px solid var(--snap-border, GrayText);
+    border-radius: 6px;
+}
+
+.snap-card-text textarea {
+    flex: 1;
+    min-height: 0;
+    resize: none;
+    padding: 6px;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--snap-border, GrayText);
+    border-radius: 6px;
+}
+
+.snap-card-copy {
+    align-self: flex-end;
+}
+
+.snap-card-tab {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    font-size: 12px;
+}
+
+.snap-card-edge {
+    position: fixed;
+    z-index: 50;
+    bottom: 6px;
+    left: 6px;
+    padding: 3px 7px;
+    font-size: 12px;
+    pointer-events: none;
+}

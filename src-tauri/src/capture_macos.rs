@@ -873,3 +873,70 @@ fn request_screen_recording() {
         let _ = request();
     }
 }
+
+pub(crate) fn pin_cursor_position() -> Option<(i32, i32)> {
+    let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).ok()?;
+    let point = CGEvent::new(source).ok()?.location();
+    Some((point.x.round() as i32, point.y.round() as i32))
+}
+
+pub(crate) fn pin_displays() -> Vec<crate::pin_desktop::Display> {
+    use crate::pin_desktop::{Display, Rect};
+    // Use global AppKit points for placement. Per-display backing pixels overlap
+    // across mixed Retina scales, while the global logical space is continuous.
+    // NSScreen reserves the menu bar and Dock from its visible frame.
+    unsafe {
+        let screens: *mut Object = msg_send![class!(NSScreen), screens];
+        if screens.is_null() {
+            return Vec::new();
+        }
+        let count: usize = msg_send![screens, count];
+        let key: *mut Object =
+            msg_send![class!(NSString), stringWithUTF8String: c"NSScreenNumber".as_ptr()];
+        (0..count).filter_map(|index| {
+            let screen: *mut Object = msg_send![screens, objectAtIndex:index];
+            let description: *mut Object = msg_send![screen, deviceDescription];
+            let number: *mut Object = msg_send![description, objectForKey:key];
+            if number.is_null() {
+                return None;
+            }
+            let id: u32 = msg_send![number, unsignedIntValue];
+            let frame: NsRect = msg_send![screen, frame];
+            let visible: NsRect = msg_send![screen, visibleFrame];
+            let cg = CGDisplay::new(id).bounds();
+            let px = |value: f64| value.round() as i32;
+            let bounds = Rect {
+                x: px(cg.origin.x), y: px(cg.origin.y),
+                width: px(frame.size.width) as u32, height: px(frame.size.height) as u32,
+            };
+            let work = Rect {
+                x: bounds.x + px(visible.origin.x - frame.origin.x),
+                y: bounds.y + px(frame.origin.y + frame.size.height - visible.origin.y - visible.size.height),
+                width: px(visible.size.width) as u32,
+                height: px(visible.size.height) as u32,
+            };
+            Some(Display { work, bounds, scale: 1.0 })
+        }).collect()
+    }
+}
+
+pub(crate) fn frontmost_other_app() -> Option<i32> {
+    unsafe {
+        let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let app: *mut Object = msg_send![workspace, frontmostApplication];
+        if app.is_null() {
+            return None;
+        }
+        let pid: i32 = msg_send![app, processIdentifier];
+        (pid > 0 && pid as u32 != std::process::id()).then_some(pid)
+    }
+}
+
+pub(crate) fn activate_quick_ocr_app(pid: i32) {
+    unsafe {
+        let app: *mut Object = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier:pid];
+        if !app.is_null() {
+            let _: objc::runtime::BOOL = msg_send![app, activateWithOptions:0usize];
+        }
+    }
+}

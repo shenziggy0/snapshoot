@@ -50,6 +50,7 @@ export default function Hotkey() {
     const [selectionTranslate, setSelectionTranslate] = useConfig('hotkey_selection_translate', '');
     const [inputTranslate, setInputTranslate] = useConfig('hotkey_input_translate', '');
     const [ocrRecognize, setOcrRecognize] = useConfig('hotkey_ocr_recognize', '');
+    const [quickOcr, setQuickOcr] = useConfig('hotkey_quick_ocr', '');
     const [ocrTranslate, setOcrTranslate] = useConfig('hotkey_ocr_translate', '');
     const annotateDefault = osType === 'Darwin' ? 'Command+Shift+A' : 'F1';
     const pinDefault = osType === 'Darwin' ? 'Command+Shift+P' : 'F3';
@@ -220,6 +221,29 @@ export default function Hotkey() {
                                         registerHandler('hotkey_ocr_recognize', ocrRecognize);
                                     }}
                                 >
+                                    {t('common.ok')}
+                                </Button>
+                            }
+                        />
+                    )}
+                </div>
+                <div className='config-item'>
+                    <h3 className='my-auto'>{t('capture_card.quick_ocr')}</h3>
+                    {quickOcr !== null && (
+                        <Input
+                            type='hotkey'
+                            variant='bordered'
+                            value={quickOcr}
+                            label={t('config.hotkey.set_hotkey')}
+                            className='max-w-[50%]'
+                            onKeyDown={(event) => keyDown(event, setQuickOcr)}
+                            endContent={
+                                <Button size='sm' variant='flat' onPress={() => {
+                                    if (quickOcr) registerHandler('hotkey_quick_ocr', quickOcr);
+                                    else void invoke('register_shortcut_by_frontend', {
+                                        name: 'hotkey_quick_ocr', shortcut: '',
+                                    }).catch((error) => toast.error(String(error), { style: toastStyle }));
+                                }}>
                                     {t('common.ok')}
                                 </Button>
                             }

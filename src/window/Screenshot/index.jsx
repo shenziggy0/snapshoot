@@ -1,3 +1,4 @@
+import { sendNotification } from '@tauri-apps/api/notification';
 import { Copy, X } from 'lucide-react';
 import { appWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
@@ -12,6 +13,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { drawShape } from '../Annotate/render';
+import { recognizeOnce } from '../../utils/recognizeOnce';
 import { translateOnce } from '../../utils/translate_once';
 import { loadCaptureImage } from '../../utils/captureImage';
 import { useToastStyle } from '../../hooks';
@@ -105,6 +107,8 @@ export default function Screenshot() {
     const originRef = useRef({ x: 0, y: 0 });
     const displayRef = useRef(null);
     const prefilledRef = useRef(null);
+    const captureIdRef = useRef(0);
+    const quickJobRef = useRef(0);
     const bootSeqRef = useRef(0);
     const inlineRequestRef = useRef(0);
     const finishBusyRef = useRef(false);
@@ -302,6 +306,7 @@ export default function Screenshot() {
                 return;
             }
             requestId = Number(payload?.requestId || 0);
+            captureIdRef.current = requestId;
             // Request 0 is the idle prewarm page. A capture request arrives as
             // a reload event once its PNG is on disk.
             if (!requestId || !payload?.ready) {
@@ -613,7 +618,7 @@ export default function Screenshot() {
                 return;
             }
             const intent = intentRef.current;
-            if (intent === 'ocr' || intent === 'translate') {
+            if (['ocr', 'translate', 'quick_ocr'].includes(intent)) {
                 void finish(intent, next);
             }
         };
@@ -904,6 +909,30 @@ export default function Screenshot() {
             } else if (action === 'pin') {
                 await invoke('pin_png_base64', { data });
                 if (!(await recordHistory(data, 'pin', historyRegion))) return;
+            } else if (action === 'card_text') {
+                const anchor = display && pixels ? {
+                    x: display.x + pixels.x + pixels.width,
+                    y: display.y + pixels.y,
+                } : null;
+                await invoke('pin_png_base64', { data, startWithText: true, anchor });
+            } else if (action === 'quick_ocr') {
+                const job = ++quickJobRef.current;
+                const generation = await invoke('finish_quick_ocr_selection', { requestId: captureIdRef.current });
+                if (generation === null) return;
+                try {
+                    const text = await recognizeOnce(data);
+                    if (job !== quickJobRef.current || capture !== bootSeqRef.current) return;
+                    if (!text) {
+                        await sendNotification({ title: t('capture_card.quick_ocr'), body: t('capture_card.empty') });
+                    } else if (await invoke('copy_quick_ocr', { generation, text })) {
+                        await sendNotification({ title: t('capture_card.quick_ocr'), body: t('capture_card.copied') });
+                    }
+                } catch (error) {
+                    if (job === quickJobRef.current && capture === bootSeqRef.current) {
+                        await sendNotification({ title: t('capture_card.quick_ocr'), body: t(error.message || String(error)) });
+                    }
+                }
+                return;
             } else if (action === 'ocr') {
                 await invoke('open_ocr_from_png_base64', { data });
             } else if (action === 'translate') {
@@ -1287,7 +1316,7 @@ export default function Screenshot() {
         return `${Math.max(1, Math.round(selection.w * scaleX))} × ${Math.max(1, Math.round(selection.h * scaleY))}`;
     };
 
-    const editing = Boolean(selection) && intentRef.current !== 'ocr' && intentRef.current !== 'translate';
+    const editing = Boolean(selection) && !['ocr', 'translate', 'quick_ocr'].includes(intentRef.current);
     const redactRegion = redactPreview && selection ? selectionImageRect(selection) : null;
 
     useLayoutEffect(() => {
@@ -1629,9 +1658,9 @@ export default function Screenshot() {
                             canRedo={redoCount > 0}
                             onUndo={undo}
                             onRedo={redo}
-                            onOcr={() => finish('ocr')}
-                            onTranslate={() => finish('translate')}
+                            onCardText={() => finish('card_text')}
                             onInlineTranslate={osType === 'Darwin' ? runInlineTranslate : undefined}
+                            inlineTranslatePending={Boolean(inlineTranslation?.loading)}
                             onRedact={osType === 'Darwin' ? redactSensitive : undefined}
                             redactPending={redactPending}
                             onLongScreenshot={intentRef.current === 'edit' ? undefined : startLongScreenshot}

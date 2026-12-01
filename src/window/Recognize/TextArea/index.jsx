@@ -18,13 +18,9 @@ import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { getServiceName, getServiceSouceType, ServiceSourceType } from '../../../utils/service_instance';
 import { currentServiceInstanceKeyAtom, languageAtom, recognizeFlagAtom } from '../ControlArea';
-import { invoke_plugin } from '../../../utils/invoke_plugin';
-import * as builtinServices from '../../../services/recognize';
-import { recognizeLayout } from '../../../services/recognize/system';
+import { recognizeImage } from '../../../utils/recognizeOnce';
 import { useConfig } from '../../../hooks';
-import { osType } from '../../../utils/env';
 import { base64Atom, focusedLineAtom } from '../ImageArea';
 import { pluginListAtom } from '..';
 
@@ -64,27 +60,8 @@ export default function TextArea(props) {
 
         let current = true;
         setLoading(true);
-        const read = async () => {
-            const name = getServiceName(currentServiceInstanceKey);
-            const config = serviceInstanceConfigMap[currentServiceInstanceKey] ?? {};
-            const isPlugin = getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN;
-            const languageMap = isPlugin ? pluginList[name]?.language : builtinServices[name]?.Language;
-            if (!languageMap || !Object.prototype.hasOwnProperty.call(languageMap, language)) {
-                throw new Error('recognize.language_unsupported');
-            }
-            const selectedLanguage = languageMap[language];
-            if (isPlugin) {
-                const [recognize, utils] = await invoke_plugin('recognize', name);
-                return { text: await recognize(base64, selectedLanguage, { config, utils }) };
-            }
-            if (name === 'system' && osType === 'Darwin') {
-                const layout = await recognizeLayout(base64, selectedLanguage);
-                return { text: layout.text, layout };
-            }
-            return { text: await builtinServices[name].recognize(base64, selectedLanguage, { config }) };
-        };
-
-        void read()
+        void recognizeImage(base64, currentServiceInstanceKey, language,
+            serviceInstanceConfigMap[currentServiceInstanceKey] ?? {}, pluginList)
             .then(({ text: raw, layout }) => {
                 if (!current) return;
                 const trimmed = raw.trim();

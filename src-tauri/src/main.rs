@@ -16,6 +16,7 @@ mod long_screenshot;
 #[cfg(target_os = "macos")]
 mod macos_permissions;
 mod pin;
+mod pin_desktop;
 mod quick_access;
 mod screen_record;
 mod screenshot;
@@ -208,6 +209,8 @@ fn main() {
             window::prepare_overlay_display,
             window::reveal_overlay,
             window::hide_screenshot_window,
+            window::finish_quick_ocr_selection,
+            window::copy_quick_ocr,
             window::open_capture_privacy_settings,
             window::start_capture,
             lang_detect,
@@ -237,12 +240,13 @@ fn main() {
             quick_access::hide_quick_access_window,
             pin::annotate_pin,
             pin::pin_png_base64,
+            pin_desktop::pin_cursor,
+            pin_desktop::pin_desktop,
             pin::pin_image_base64,
             pin::pin_window_info,
             pin::pin_text_content,
             pin::copy_pin_image,
             pin::save_pin_image,
-            pin::ocr_pin_image,
             pin::translate_pin_image
         ])
         .on_system_tray_event(tray_event_handler)

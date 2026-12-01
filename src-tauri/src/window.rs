@@ -5,7 +5,7 @@ use crate::APP;
 use log::{info, warn};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use tauri::Manager;
+use tauri::{ClipboardManager, Manager};
 use tauri::Monitor;
 use tauri::Window;
 use tauri::WindowBuilder;
@@ -868,6 +868,34 @@ pub fn hide_screenshot_window() {
     crate::quick_access::show_pending();
 }
 
+#[tauri::command]
+pub fn finish_quick_ocr_selection(request_id: u64) -> Option<u64> {
+    if overlay_gate().snapshot() != (request_id, true) {
+        return None;
+    }
+    hide_screenshot_window();
+    if let Some((_, focus)) = QUICK_OCR_FOCUS.lock().unwrap().take()
+        .filter(|(id, _)| *id == request_id)
+    {
+        restore_quick_focus(focus);
+    }
+    Some(overlay_gate().snapshot().0)
+}
+
+#[tauri::command]
+pub fn copy_quick_ocr(generation: u64, text: String) -> Result<bool, String> {
+    let gate = overlay_gate();
+    if gate.current != generation || text.trim().is_empty() {
+        return Ok(false);
+    }
+    APP.get()
+        .unwrap()
+        .clipboard_manager()
+        .write_text(text)
+        .map_err(|err| err.to_string())?;
+    Ok(true)
+}
+
 pub(crate) fn open_edit_overlay(path: &std::path::Path) -> Option<Window> {
     if crate::long_screenshot::is_active() {
         return None;
@@ -917,6 +945,16 @@ pub(crate) fn open_frozen_overlay_with_region(
         warn!("ignoring screenshot request while the previous overlay is still loading");
         return Err("capture.busy".into());
     };
+    if intent == "quick_ocr" {
+        let focus = foreground_identity();
+        let mut saved = QUICK_OCR_FOCUS.lock().unwrap();
+        // A second quick shortcut can arrive while the first overlay still owns focus.
+        if let Some(focus) = focus {
+            *saved = Some((request_id, focus));
+        } else if let Some((id, _)) = saved.as_mut() {
+            *id = request_id;
+        }
+    }
     crate::quick_access::hide_for_capture();
     // Snapshot the intent only after this request owns the gate. A duplicate
     // shortcut must not overwrite the capture that is already in flight.
@@ -1314,6 +1352,49 @@ fn forward_scroll_windows(
         return Err("scroll input was not delivered".into());
     }
     Ok(())
+}
+
+static QUICK_OCR_FOCUS: Mutex<Option<(u64, usize)>> = Mutex::new(None);
+
+#[cfg(target_os = "macos")]
+fn foreground_identity() -> Option<usize> {
+    crate::capture_macos::frontmost_other_app().map(|pid| pid as usize)
+}
+
+#[cfg(target_os = "macos")]
+fn restore_quick_focus(identity: usize) {
+    crate::capture_macos::activate_quick_ocr_app(identity as i32);
+}
+
+#[cfg(target_os = "windows")]
+fn foreground_identity() -> Option<usize> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let window = unsafe { GetForegroundWindow() };
+    if window.0.is_null() {
+        return None;
+    }
+    let mut process = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+    (process != std::process::id()).then_some(window.0 as usize)
+}
+
+#[cfg(target_os = "windows")]
+fn restore_quick_focus(identity: usize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    let _ = unsafe { SetForegroundWindow(HWND(identity as *mut std::ffi::c_void)) };
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn foreground_identity() -> Option<usize> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn restore_quick_focus(_: usize) {}
+
+pub fn quick_ocr() {
+    let _ = open_frozen_overlay("quick_ocr");
 }
 
 pub fn ocr_recognize() {

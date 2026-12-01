@@ -1,5 +1,19 @@
 {
     "translation": {
+        "capture_card": {
+            "convert": "转文字",
+            "quick_ocr": "快速取字",
+            "text": "截图文字",
+            "original": "看原图",
+            "recognizing": "正在识别…",
+            "empty": "未识别到文字",
+            "copied": "已复制到剪贴板",
+            "retry": "重试",
+            "restore": "恢复卡片",
+            "release": "松手收纳",
+            "window_error": "无法调整卡片窗口",
+            "no_service": "请在设置中启用 OCR 服务"
+        },
         "capture": {
             "start": "开始截图",
             "change_shortcut": "修改快捷键",
@@ -657,7 +671,6 @@
         "pin": {
             "copy": "复制",
             "save": "保存",
-            "ocr": "文字识别",
             "translate": "翻译",
             "opacity": "不透明度",
             "close": "关闭",
