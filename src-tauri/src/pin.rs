@@ -184,7 +184,10 @@ fn open_pin_rgba(image: RgbaImage, start_with_text: bool, anchor: Option<Point>)
     // AppKit can keep the lower edge fixed while resizing. Place the final
     // frame after sizing so its top edge stays inside the chosen monitor.
     let _ = window.set_size(PhysicalSize::new(win_w, win_h));
+    #[cfg(not(target_os = "macos"))]
     let _ = window.set_position(PhysicalPosition::new(x, y));
+    #[cfg(target_os = "macos")]
+    let _ = window.set_position(tauri::LogicalPosition::new(x as f64 / scale, y as f64 / scale));
     #[cfg(target_os = "macos")]
     {
         let _ = window.set_decorations(false);

@@ -61,7 +61,7 @@ jobs:
                   }
                   $font.Dispose()
                   $env:SNAPSHOOT_WINDOWS_OCR_FIXTURES = $fixture
-                  cargo test --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol --target x86_64-pc-windows-msvc windows_ocr_reads_each_explicit_png -- --nocapture
+                  cargo test --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol --target x86_64-pc-windows-msvc windows_ocr_reads_each_explicit_png -- --ignored --nocapture
             - run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi
             - uses: actions/upload-artifact@v4
               with:

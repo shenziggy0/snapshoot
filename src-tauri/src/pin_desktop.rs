@@ -31,6 +31,9 @@ pub(crate) struct Desktop {
 
 #[tauri::command]
 pub(crate) fn pin_cursor() -> Point {
+    #[cfg(target_os = "macos")]
+    let (x, y) = crate::capture_macos::pin_cursor_position().unwrap_or_default();
+    #[cfg(not(target_os = "macos"))]
     let (x, y) = crate::window::mouse_physical_position();
     Point { x, y }
 }
@@ -41,41 +44,67 @@ pub(crate) async fn pin_desktop(window: Window) -> Result<Desktop, String> {
     crate::image_io::spawn_main(move || {
         let _ = send.try_send(desktop(&window));
     })?;
-    receive.recv().await.ok_or("pin.desktop_unavailable".to_string())?
+    receive
+        .recv()
+        .await
+        .ok_or("pin.desktop_unavailable".to_string())?
 }
 
 fn desktop(window: &Window) -> Result<Desktop, String> {
     #[cfg(target_os = "macos")]
     let displays = crate::capture_macos::pin_displays();
     #[cfg(not(target_os = "macos"))]
-    let displays = window.available_monitors().map_err(|err| err.to_string())?
+    let displays = window
+        .available_monitors()
+        .map_err(|err| err.to_string())?
         .into_iter()
         .map(|monitor| {
             let position = monitor.position();
             let size = monitor.size();
-            let bounds = Rect { x: position.x, y: position.y, width: size.width, height: size.height };
-            Display { work: work_area(bounds), bounds, scale: monitor.scale_factor() }
+            let bounds = Rect {
+                x: position.x,
+                y: position.y,
+                width: size.width,
+                height: size.height,
+            };
+            Display {
+                work: work_area(bounds),
+                bounds,
+                scale: monitor.scale_factor(),
+            }
         })
         .collect();
 
     let _ = window;
-    Ok(Desktop { cursor: pin_cursor(), displays })
+    Ok(Desktop {
+        cursor: pin_cursor(),
+        displays,
+    })
 }
 
 #[cfg(target_os = "windows")]
 fn work_area(bounds: Rect) -> Rect {
     use windows::Win32::Foundation::POINT;
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONULL};
-    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONULL,
+    };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
     unsafe {
         let monitor = MonitorFromPoint(
-            POINT { x: bounds.x + bounds.width as i32 / 2, y: bounds.y + bounds.height as i32 / 2 },
+            POINT {
+                x: bounds.x + bounds.width as i32 / 2,
+                y: bounds.y + bounds.height as i32 / 2,
+            },
             MONITOR_DEFAULTTONULL,
         );
         if GetMonitorInfoW(monitor, &mut info).as_bool() {
             let rect = info.rcWork;
             return Rect {
-                x: rect.left, y: rect.top,
+                x: rect.left,
+                y: rect.top,
                 width: (rect.right - rect.left) as u32,
                 height: (rect.bottom - rect.top) as u32,
             };

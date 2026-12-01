@@ -367,10 +367,9 @@ mod windows_ocr_tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires Windows en-US OCR and the rendered fixture images"]
     fn windows_ocr_reads_each_explicit_png() {
-        let Ok(dir) = std::env::var("SNAPSHOOT_WINDOWS_OCR_FIXTURES") else {
-            return;
-        };
+        let dir = std::env::var("SNAPSHOOT_WINDOWS_OCR_FIXTURES").expect("fixture directory");
         let scan = |name: &str| {
             let path = std::path::Path::new(&dir).join(format!("{name}.png"));
             let png = std::fs::read(path).expect("read rendered test image");

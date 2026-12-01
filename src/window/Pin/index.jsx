@@ -75,7 +75,7 @@ export default function Pin() {
             const display = displays.find((area) => previous.x >= area.x && previous.y >= area.y
                 && previous.x < area.x + area.width && previous.y < area.y + area.height) ?? displays[0];
             if (next === 'text') {
-                const scale = await appWindow.scaleFactor();
+                const scale = display?.scale ?? 1;
                 imageFrame.current = previous;
                 const frame = { ...previous, width: Math.round(350 * scale), height: Math.round(240 * scale) };
                 await setCardFrame(display ? fitCard(frame, display) : frame);

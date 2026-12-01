@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api';
-import { appWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
+import { appWindow, LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
+import { osType } from '../../utils/env';
 import { dockTarget, fitCard } from './dockGeometry';
 
+// macOS reports desktop coordinates in AppKit points; Windows uses physical pixels.
+const logical = osType === 'Darwin';
+const Position = logical ? LogicalPosition : PhysicalPosition;
+const Size = logical ? LogicalSize : PhysicalSize;
+
 export async function cardFrame() {
-    const [position, size] = await Promise.all([appWindow.outerPosition(), appWindow.innerSize()]);
-    return { x: position.x, y: position.y, width: size.width, height: size.height };
+    const [position, size, scale] = await Promise.all([
+        appWindow.outerPosition(), appWindow.innerSize(), logical ? appWindow.scaleFactor() : 1,
+    ]);
+    return {
+        x: position.x / scale, y: position.y / scale,
+        width: size.width / scale, height: size.height / scale,
+    };
 }
 
 export async function setCardFrame(frame) {
-    await appWindow.setSize(new PhysicalSize(frame.width, frame.height));
-    await appWindow.setPosition(new PhysicalPosition(frame.x, frame.y));
+    await appWindow.setSize(new Size(frame.width, frame.height));
+    await appWindow.setPosition(new Position(frame.x, frame.y));
 }
 
 function overlaps(a, b) {
@@ -93,7 +104,7 @@ export function useCardDock(onError) {
             const dy = cursor.y - desktop.cursor.y;
             drag.moved ||= Math.hypot(dx, dy) >= 3;
             if (drag.moved) {
-                await appWindow.setPosition(new PhysicalPosition(frame.x + dx, frame.y + dy));
+                await appWindow.setPosition(new Position(frame.x + dx, frame.y + dy));
                 updateTarget(drag, dockTarget(cursor, desktop.displays));
             }
         }
@@ -119,7 +130,7 @@ export function useCardDock(onError) {
             const cursor = await invoke('pin_cursor');
             const target = dockTarget(cursor, desktop.displays);
             if (!updateTarget(drag, target)) {
-                await appWindow.setPosition(new PhysicalPosition(
+                await appWindow.setPosition(new Position(
                     origin.x + cursor.x - desktop.cursor.x, origin.y + cursor.y - desktop.cursor.y,
                 ));
                 return;
