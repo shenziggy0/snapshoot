@@ -93,6 +93,37 @@ where
     Ok(())
 }
 
+fn update_quick_ocr_shortcut(app_handle: &AppHandle, key: &str) -> Result<(), String> {
+    let name = "hotkey_quick_ocr";
+    let previous = read_hotkey(name, "");
+    let mut shortcuts = app_handle.global_shortcut_manager();
+    let remove_previous = !previous.is_empty()
+        && previous != key
+        && shortcuts.is_registered(&previous).unwrap_or(false);
+
+    if !key.is_empty() {
+        if shortcuts.is_registered(key).map_err(|err| err.to_string())? {
+            return if key == previous {
+                Ok(())
+            } else {
+                Err("config.hotkey.is_register".into())
+            };
+        }
+        shortcuts.register(key, quick_ocr).map_err(|err| err.to_string())?;
+    }
+
+    if remove_previous {
+        if let Err(err) = shortcuts.unregister(&previous) {
+            if !key.is_empty() {
+                let _ = shortcuts.unregister(key);
+            }
+            return Err(err.to_string());
+        }
+    }
+    set(name, key);
+    Ok(())
+}
+
 // Register global shortcuts
 pub fn register_shortcut(shortcut: &str) -> Result<(), String> {
     let app_handle = APP.get().unwrap();
@@ -215,7 +246,7 @@ pub fn register_shortcut_by_frontend(name: &str, shortcut: &str) -> Result<(), S
             shortcut,
             true,
         )?,
-        "hotkey_quick_ocr" => register(app_handle, "hotkey_quick_ocr", quick_ocr, shortcut, true)?,
+        "hotkey_quick_ocr" => update_quick_ocr_shortcut(app_handle, shortcut)?,
         "hotkey_ocr_translate" => register(
             app_handle,
             "hotkey_ocr_translate",
