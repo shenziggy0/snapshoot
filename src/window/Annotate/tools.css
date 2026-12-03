@@ -133,9 +133,6 @@
     .capture-result button:not(:disabled):hover, .snap-record-row button:not(:disabled):hover { background-color: var(--snap-hover); }
     .snap-tool.snap-tool-primary:not(:disabled):hover { background-color: var(--snap-accent-hover); }
 }
-@media (max-width: 640px) {
-    .snap-inline-ocr-label { display: none; }
-}
 @media (max-width: 300px) {
     .capture-result-copy span { display: none; }
     .capture-result-title { gap: 5px; }

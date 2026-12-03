@@ -118,8 +118,7 @@ export default function CaptureToolbar(props) {
                         disabled={redactPending || inlineOcrPending}
                         onClick={(event) => { setExpanded(false); onInlineOcr(event); }}
                     >
-                        {inlineOcrPending ? <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' /> : <ScanText />}
-                        <span className='snap-inline-ocr-label'>{t('annotate.ocr_overlay')}</span>
+                        {inlineOcrPending ? <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' /> : <ScanText aria-hidden='true' />}
                     </ToolButton>
                     {onInlineTranslate && (
                         <ToolButton
