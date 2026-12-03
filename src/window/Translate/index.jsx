@@ -1,10 +1,10 @@
-import { CircleX, Pin, Languages } from 'lucide-react';
+import { Languages, Pin, X } from 'lucide-react';
 import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/api/fs';
 import { DragDropContext, Draggable, Droppable } from 'react-beautiful-dnd';
 import { appWindow, currentMonitor } from '@tauri-apps/api/window';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 import { convertFileSrc } from '@tauri-apps/api/tauri';
-import { Spacer, Button } from '@nextui-org/react';
+import { Button } from '@nextui-org/react';
 import Toaster from '../../components/Toaster';
 import React, { useState, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
@@ -81,17 +81,17 @@ export default function Translate() {
     const [pined, setPined] = useState(false);
     const [pluginList, setPluginList] = useState(null);
     const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState(null);
-    const reorder = (list, startIndex, endIndex) => {
-        const result = Array.from(list);
-        const [removed] = result.splice(startIndex, 1);
-        result.splice(endIndex, 0, removed);
-        return result;
-    };
-
-    const onDragEnd = async (result) => {
-        if (!result.destination) return;
-        const items = reorder(translateServiceInstanceList, result.source.index, result.destination.index);
-        setTranslateServiceInstanceList(items);
+    const enabledServices = (translateServiceInstanceList ?? []).filter(
+        (key) => serviceInstanceConfigMap?.[key]?.enable !== false
+    );
+    const onDragEnd = ({ source, destination }) => {
+        if (!destination || source.index === destination.index) return;
+        const next = [...enabledServices];
+        next.splice(destination.index, 0, next.splice(source.index, 1)[0]);
+        let index = 0;
+        setTranslateServiceInstanceList(translateServiceInstanceList.map((key) =>
+            serviceInstanceConfigMap[key]?.enable === false ? key : next[index++]
+        ));
     };
     // 是否自动关闭窗口
     useEffect(() => {
@@ -228,7 +228,7 @@ export default function Translate() {
 
     return (
         pluginList && (
-            <div className='utility-window'>
+            <div className='utility-window translation-window' data-platform={osType}>
                 <Toaster />
                 <header className='utility-bar' data-tauri-drag-region='true'>
                     <h1><Languages aria-hidden='true' />{t('translate.translate')}</h1>
@@ -264,77 +264,47 @@ export default function Translate() {
                             void appWindow.close();
                         }}
                     >
-                        <CircleX size="1em" className='text-[20px] text-default-400' />
+                        <X size={16} />
                     </Button>
                 </header>
-                <div className='translation-scroll'>
-                    <div>
-                        <div>
-                            {serviceInstanceConfigMap !== null && (
-                                <SourceArea
-                                    pluginList={pluginList}
-                                    serviceInstanceConfigMap={serviceInstanceConfigMap}
-                                />
-                            )}
-                        </div>
-                        <div className={`${hideLanguage && 'hidden'}`}>
-                            <LanguageArea />
-                            <Spacer y={2} />
-                        </div>
-                        <DragDropContext onDragEnd={onDragEnd}>
-                            {translateServiceInstanceList?.length === 0 && (
-                                <p className='px-3 py-2 text-sm text-default-500'>{t('translate.no_service')}</p>
-                            )}
-                            <Droppable
-                                droppableId='droppable'
-                                direction='vertical'
-                            >
-                                {(provided) => (
-                                    <div
-                                        ref={provided.innerRef}
-                                        {...provided.droppableProps}
-                                    >
-                                        {translateServiceInstanceList !== null &&
-                                            serviceInstanceConfigMap !== null &&
-                                            translateServiceInstanceList.map((serviceInstanceKey, index) => {
-                                                const config = serviceInstanceConfigMap[serviceInstanceKey] ?? {};
-                                                const enable = config['enable'] ?? true;
-
-                                                return enable ? (
-                                                    <Draggable
-                                                        key={serviceInstanceKey}
-                                                        draggableId={serviceInstanceKey}
-                                                        index={index}
-                                                    >
-                                                        {(provided) => (
-                                                            <div
-                                                                ref={provided.innerRef}
-                                                                {...provided.draggableProps}
-                                                            >
-                                                                <TargetArea
-                                                                    {...provided.dragHandleProps}
-                                                                    index={index}
-                                                                    name={serviceInstanceKey}
-                                                                    translateServiceInstanceList={
-                                                                        translateServiceInstanceList
-                                                                    }
-                                                                    pluginList={pluginList}
-                                                                    serviceInstanceConfigMap={serviceInstanceConfigMap}
-                                                                />
-                                                                <Spacer y={2} />
-                                                            </div>
-                                                        )}
-                                                    </Draggable>
-                                                ) : (
-                                                    <></>
-                                                );
-                                            })}
-                                    </div>
-                                )}
-                            </Droppable>
-                        </DragDropContext>
+                <main className='translation-scroll'>
+                    <div hidden={Boolean(hideLanguage)}>
+                        <LanguageArea />
                     </div>
-                </div>
+                    {serviceInstanceConfigMap !== null && (
+                        <>
+                            <SourceArea pluginList={pluginList} serviceInstanceConfigMap={serviceInstanceConfigMap} />
+                            {enabledServices.length === 0 && (
+                                <p className='translation-empty'>{t('translate.no_service')}</p>
+                            )}
+                            <DragDropContext onDragEnd={onDragEnd}>
+                                <Droppable droppableId='droppable' direction='vertical'>
+                                    {(provided) => (
+                                        <div ref={provided.innerRef} {...provided.droppableProps}>
+                                            {enabledServices.map((name, index) => (
+                                                <Draggable key={name} draggableId={name} index={index}>
+                                                    {(row) => (
+                                                        <div ref={row.innerRef} {...row.draggableProps} className='translation-result'>
+                                                            <TargetArea
+                                                                {...row.dragHandleProps}
+                                                                index={index}
+                                                                name={name}
+                                                                translateServiceInstanceList={enabledServices}
+                                                                pluginList={pluginList}
+                                                                serviceInstanceConfigMap={serviceInstanceConfigMap}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </Draggable>
+                                            ))}
+                                            {provided.placeholder}
+                                        </div>
+                                    )}
+                                </Droppable>
+                            </DragDropContext>
+                        </>
+                    )}
+                </main>
             </div>
         )
     );

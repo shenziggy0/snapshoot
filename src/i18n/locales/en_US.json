@@ -102,6 +102,14 @@
             "he": "Hebrew"
         },
         "config": {
+            "home": {
+                "label": "Home",
+                "capture_title": "Capture and record",
+                "view_all": "View all",
+                "empty": "No recent items",
+                "empty_hint": "Your screenshots, recordings, and translations will appear here.",
+                "record": "Start recording"
+            },
             "recent": {
                 "label": "Recent items"
             },
@@ -604,6 +612,9 @@
             "delete_space": "Delete Space"
         },
         "annotate": {
+            "ocr_overlay": "Extract text in screenshot",
+            "draw_tools": "Annotation tools",
+            "copy_text": "Copy text",
             "redact_preview": "Review redactions",
             "redact_manual": "Cover manually",
             "redact_failed": "Automatic detection failed. You can still cover areas manually.",

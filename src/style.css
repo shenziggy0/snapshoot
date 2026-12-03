@@ -10,45 +10,47 @@ html {
 
 :root {
     --snap-white: #fff;
-    --snap-ink: #1d1d1f;
+    --snap-ink: #171a22;
     --snap-action: var(--snap-accent);
-    --snap-on-accent: #fff;
-    --snap-success: #197141;
-    --snap-toggle: var(--snap-accent);
+    --snap-success: #22733f;
+    --snap-toggle: #238446;
     --snap-danger: #b62b41;
-    --snap-glass-color: rgb(251 251 251 / .88);
-    --snap-glass-solid: #fbfbfb;
-    --snap-glass-edge: rgb(60 60 67 / .19);
+    --snap-glass-color: rgb(251 252 255 / .91);
+    --snap-glass-solid: #f9faff;
+    --snap-glass-edge: rgb(60 75 105 / .18);
     --snap-shine: rgb(255 255 255 / .96);
-    --snap-shadow: 0 10px 28px rgb(0 0 0 / .1), 0 1px 3px rgb(0 0 0 / .08);
-    --snap-filter: grayscale(1) blur(16px);
-    --snap-overlay: rgb(25 25 28 / .84);
-    --snap-image-mask: rgb(0 0 0 / .35);
-    --snap-preview-light: #fff;
-    --snap-preview-dark: #222224;
-    --snap-preview-light-rail: #d6d6da;
-    --snap-preview-dark-rail: #414145;
-    --snap-preview-line: #8e8e93;
-    --snap-image-line: rgb(255 255 255 / .85);
+    --snap-shadow-panel: 0 2px 5px rgb(40 50 80 / .045), 0 8px 20px rgb(40 50 80 / .045);
+    --snap-shadow: 0 10px 28px rgb(29 43 74 / .15), 0 2px 5px rgb(29 43 74 / .08);
+    --snap-filter: saturate(1.12) blur(18px);
+    --snap-overlay: rgb(18 23 35 / .86);
+    --snap-radius-panel: 22px;
+    --snap-radius-group: 16px;
+    --snap-radius-control: 12px;
     --snap-press: 120ms;
     --snap-settle: 180ms;
     --snap-ease: cubic-bezier(.2, .7, .2, 1);
     --snap-spring: var(--snap-ease);
 }
 
-.dark { --snap-success: #89d8a7; --snap-danger: #ff96a0; }
-.snap-glass, [data-slot='content']:has([role='menu'], [role='listbox']) {
-    color-scheme: light;
-    --snap-action: var(--snap-accent);
-    --snap-success: #197141;
-    --snap-danger: #b62b41;
+:root { color-scheme: light; }
+:root.dark {
+    color-scheme: dark;
+    --snap-success: #86daa8;
+    --snap-toggle: #29844c;
+    --snap-danger: #ff96a0;
+    --snap-glass-color: rgb(36 40 53 / .93);
+    --snap-glass-solid: #242835;
+    --snap-glass-edge: rgb(203 212 238 / .2);
+    --snap-shine: rgb(255 255 255 / .09);
+    --snap-shadow-panel: 0 2px 5px rgb(0 4 16 / .20), 0 8px 22px rgb(0 4 16 / .17);
+    --snap-shadow: 0 10px 30px rgb(0 4 16 / .4), 0 2px 5px rgb(0 4 16 / .28);
 }
 :root[data-solid='true'] { --snap-glass-color: var(--snap-glass-solid); --snap-filter: none; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    :root { --snap-glass-color: var(--snap-glass-solid); --snap-filter: none; --snap-glass-edge: #74747c; }
+    :root, :root.dark { --snap-glass-color: var(--snap-glass-solid); --snap-filter: none; --snap-glass-edge: #74747c; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    :root { --snap-glass-color: var(--snap-glass-solid); }
+    :root, :root.dark { --snap-glass-color: var(--snap-glass-solid); }
 }
 
 .snap-glass {
@@ -104,78 +106,3 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']) { cursor: poi
 
 [data-slot='content']:has([role='menu'], [role='listbox']) :is([role='menuitem'], [role='menuitemradio'], [role='option']) { color: var(--snap-text); }
 [data-slot='content']:has([role='menu'], [role='listbox']) [data-selected='true'] { color: var(--snap-link); background-color: var(--snap-accent-soft); }
-
-.snap-card-text,
-.snap-card-tab,
-.snap-card-edge {
-    color: var(--snap-fg, CanvasText);
-    background: var(--snap-surface, Canvas);
-    border: 1px solid var(--snap-border, GrayText);
-    border-radius: 8px;
-}
-
-.snap-card-text {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px;
-    overflow: hidden;
-}
-
-.snap-card-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-}
-
-.snap-note-heading {
-    touch-action: none;
-}
-
-.snap-card-bar span {
-    flex: 1;
-    font-weight: 600;
-}
-
-.snap-card-text button {
-    padding: 3px 7px;
-    border: 1px solid var(--snap-border, GrayText);
-    border-radius: 6px;
-}
-
-.snap-card-text textarea {
-    flex: 1;
-    min-height: 0;
-    resize: none;
-    padding: 6px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--snap-border, GrayText);
-    border-radius: 6px;
-}
-
-.snap-card-copy {
-    align-self: flex-end;
-}
-
-.snap-card-tab {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    font-size: 12px;
-}
-
-.snap-card-edge {
-    position: fixed;
-    z-index: 50;
-    bottom: 6px;
-    left: 6px;
-    padding: 3px 7px;
-    font-size: 12px;
-    pointer-events: none;
-}

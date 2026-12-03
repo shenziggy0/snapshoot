@@ -2,14 +2,14 @@ import React from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as Select from '@radix-ui/react-select';
-import { AudioLines, Check, ChevronDown, Cloud, History, Info, Keyboard, Languages, PanelLeft, ScanText, Settings2, Video } from 'lucide-react';
+import { AudioLines, Check, ChevronDown, Cloud, House, Images, Info, Keyboard, Languages, PanelLeft, ScanText, Settings2, Video } from 'lucide-react';
 
 const sections = [
     ['workspace', [
-        ['general', Settings2], ['record', Video], ['recognize', ScanText],
-        ['translate', Languages], ['recent', History],
+        ['home', House], ['recent', Images],
     ]],
-    ['application', [
+    ['settings', [
+        ['general', Settings2], ['record', Video], ['recognize', ScanText], ['translate', Languages],
         ['hotkey', Keyboard], ['service', AudioLines], ['backup', Cloud], ['about', Info],
     ]],
 ];
@@ -18,7 +18,7 @@ export function CompactNavigation() {
     const { t } = useTranslation();
     const { pathname } = useLocation();
     const navigate = useNavigate();
-    const pageName = pathname === '/history' ? 'recent' : pathname.slice(1) || 'general';
+    const pageName = pathname === '/history' ? 'recent' : pathname.slice(1) || 'home';
     return (
         <Select.Root value={pageName} onValueChange={(page) => navigate(`/${page}`)}>
             <Select.Trigger className='settings-compact-nav' aria-label={t('config.shell.settings')}>
@@ -54,7 +54,7 @@ export default function SideBar() {
                     <h2>{t(`config.shell.${section}`)}</h2>
                     {pages.map(([page, Icon]) => (
                         <NavLink key={page} to={`/${page}`}>
-                            <Icon size={17} aria-hidden='true' />
+                            <span className='nav-icon' data-page={page}><Icon size={17} aria-hidden='true' /></span>
                             {t(`config.${page}.label`)}
                         </NavLink>
                     ))}

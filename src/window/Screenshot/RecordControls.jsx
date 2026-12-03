@@ -16,11 +16,8 @@ export default function RecordControls({ status, busy, onPause, onStop, onCancel
             aria-busy={busy}
         >
             <div className='snap-record-row'>
-                <span
-                    className='snap-record-dot'
-                    aria-hidden='true'
-                />
-                <span className='min-w-[4.5rem] tabular-nums'>
+                <span className='snap-record-time'>
+                    <span className='snap-record-dot' aria-hidden='true' />
                     {time}
                     {paused ? ` · ${t('screen_record.paused')}` : ''}
                 </span>
@@ -35,6 +32,7 @@ export default function RecordControls({ status, busy, onPause, onStop, onCancel
                 <button
                     type='button'
                     disabled={busy || failed}
+                    className='snap-record-stop'
                     onClick={onStop}
                 >
                     <Square />

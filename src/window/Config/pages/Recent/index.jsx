@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Button, Tab, Tabs } from '@nextui-org/react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Images, Video } from 'lucide-react';
 import { invoke } from '@tauri-apps/api';
-import { listen } from '@tauri-apps/api/event';
-import { appWindow } from '@tauri-apps/api/window';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import Toaster from '../../../../components/Toaster';
@@ -12,41 +10,8 @@ import { useToastStyle } from '../../../../hooks';
 import { captureActions, captureErrorKey, CaptureThumb, runCaptureAction } from '../../../QuickAccess/captureActions';
 import { useCaptureDrag } from '../../../Screenshot/useCaptureDrag';
 import History from '../History';
+import { useHistoryList } from './useHistoryList';
 import CaptureComposition from './CaptureComposition';
-
-function useHistoryList(command, event) {
-    const [state, setState] = useState({ items: [], error: '', loading: true });
-    useEffect(() => {
-        let mounted = true;
-        let request = 0;
-        const refresh = async () => {
-            const current = ++request;
-            try {
-                const items = await invoke(command);
-                if (mounted && current === request) setState({ items, error: '', loading: false });
-            } catch (error) {
-                if (mounted && current === request) {
-                    setState((previous) => ({ ...previous, error: captureErrorKey(error), loading: false }));
-                }
-            }
-        };
-        const changeSubscription = listen(event, refresh);
-        const focusSubscription = appWindow.onFocusChanged(({ payload }) => {
-            if (payload) void refresh();
-        });
-        void changeSubscription.then(refresh, refresh);
-        return () => {
-            mounted = false;
-            for (const subscription of [changeSubscription, focusSubscription]) {
-                void subscription.then(
-                    (unlisten) => unlisten(),
-                    () => {}
-                );
-            }
-        };
-    }, [command, event]);
-    return state;
-}
 
 function ScreenshotTile({ item, selected, checked, onSelect, onCheck, onError }) {
     const { t } = useTranslation();
@@ -106,12 +71,12 @@ function Screenshots({ reportError }) {
     if (loading) return <p role='status'>{t('recent.loading')}</p>;
     if (error) return <p role='alert'>{t(error)}</p>;
     if (!current) return (
-        <div className='recent-empty'><Images /><p>{t('quick_access.empty_hint')}</p><Link to='/general'>{t('config.hotkey.screenshot_annotate')}</Link></div>
+        <div className='recent-empty'><Images /><p>{t('quick_access.empty_hint')}</p><Link to='/home'>{t('config.hotkey.screenshot_annotate')}</Link></div>
     );
     return (
         <div className='grid gap-4'>
             <div
-                className='flex flex-wrap gap-2'
+                className='recent-actions'
                 aria-label={t('recent.screenshot_actions')}
             >
                 {captureActions.map(([action, key, Icon]) => (
@@ -135,7 +100,23 @@ function Screenshots({ reportError }) {
                     </Button>
                 )}
             </div>
-            <div className='flex flex-wrap gap-2'>
+            <ul className='recent-gallery'>
+                {items.map((item) => (
+                    <ScreenshotTile
+                        key={item.id}
+                        item={item}
+                        selected={item.id === current.id}
+                        checked={checkedIds.includes(item.id)}
+                        onSelect={() => setCurrentId(item.id)}
+                        onCheck={(event) => {
+                            const enabled = event.currentTarget.checked;
+                            setCheckedIds((ids) => (enabled ? [...ids, item.id] : ids.filter((id) => id !== item.id)));
+                        }}
+                        onError={reportError}
+                    />
+                ))}
+            </ul>
+            <div className='recent-compose-actions'>
                 <Button
                     size='sm'
                     color='primary'
@@ -153,22 +134,6 @@ function Screenshots({ reportError }) {
                     {t('recent.tutorial')}
                 </Button>
             </div>
-            <ul className='recent-gallery'>
-                {items.map((item) => (
-                    <ScreenshotTile
-                        key={item.id}
-                        item={item}
-                        selected={item.id === current.id}
-                        checked={checkedIds.includes(item.id)}
-                        onSelect={() => setCurrentId(item.id)}
-                        onCheck={(event) => {
-                            const enabled = event.currentTarget.checked;
-                            setCheckedIds((ids) => (enabled ? [...ids, item.id] : ids.filter((id) => id !== item.id)));
-                        }}
-                        onError={reportError}
-                    />
-                ))}
-            </ul>
             {composition && (
                 <CaptureComposition
                     {...composition}
@@ -200,13 +165,13 @@ function Recordings({ reportError }) {
         <div className='recent-empty'><Video /><p>{t('record_history.empty')}</p><Link to='/record'>{t('config.record.label')}</Link></div>
     );
     return (
-        <ul className='grid gap-2'>
+        <ul className='record-history-list'>
             {visible.map((item) => (
                 <li
                     key={item.id}
-                    className='grid gap-2 rounded-xl border border-divider bg-content1 p-3'
+                    className='record-history-card'
                 >
-                    <strong className='select-text break-all text-sm' title={item.path}>{item.path.split(/[\\/]/).pop()}</strong>
+                    <Video size={21} aria-hidden='true' /><strong className='select-text break-all text-sm' title={item.path}>{item.path.split(/[\\/]/).pop()}</strong>
                     <span className='text-xs text-default-600'>
                         {new Date(item.createdAt).toLocaleString()} · {item.width} × {item.height} ·{' '}
                         {(item.durationMs / 1000).toFixed(1)} s
@@ -243,6 +208,9 @@ function Recordings({ reportError }) {
 }
 
 export default function Recent() {
+    const [params, setParams] = useSearchParams();
+    const requestedTab = params.get('tab');
+    const tab = ['recordings', 'translations'].includes(requestedTab) ? requestedTab : 'captures';
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
     const reportError = useCallback(
@@ -252,7 +220,9 @@ export default function Recent() {
     return (
         <>
             <Toaster />
-            <Tabs aria-label={t('config.recent.label')}>
+            <Tabs aria-label={t('config.recent.label')} selectedKey={tab} onSelectionChange={(key) => {
+                if (key !== tab) setParams({ tab: key }, { replace: true });
+            }}>
                 <Tab
                     key='captures'
                     title={t('recent.screenshots')}
@@ -269,7 +239,7 @@ export default function Recent() {
                     key='translations'
                     title={t('recent.translations')}
                 >
-                    <History embedded />
+                    <History embedded initialId={params.get('item')} />
                 </Tab>
             </Tabs>
         </>

@@ -38,6 +38,7 @@ export default function TextArea(props) {
     const [loading, setLoading] = useState(false);
     const [text, setText] = useAtom(textAtom);
     const [error, setError] = useState('');
+    const [copyStatus, setCopyStatus] = useState('');
     const [layout, setLayout] = useState(null);
     const setFocusedLine = useSetAtom(focusedLineAtom);
     const pluginList = useAtomValue(pluginListAtom);
@@ -102,16 +103,20 @@ export default function TextArea(props) {
         t,
     ]);
 
+    useEffect(() => {
+        setCopyStatus('');
+    }, [text]);
+
     return (
         <Card
             shadow='none'
-            className='utility-card'
+            className='utility-card ocr-pane ocr-result'
         >
             <h2 className='utility-card-heading'>
                 <PaneIcon aria-hidden='true' />
                 {t('recognize.result')}
             </h2>
-            <CardBody className='bg-content1 p-0 h-full'>
+            <CardBody className='ocr-editor' aria-busy={loading}>
                 {loading ? (
                     <div className='space-y-3 m-[12px]'>
                         <Skeleton className='w-3/5 rounded-lg'>
@@ -130,7 +135,7 @@ export default function TextArea(props) {
                             <textarea
                                 aria-label={t('recognize.result')}
                                 value={text ?? ''}
-                                className='bg-content1 h-full m-[12px] mb-0 resize-none focus:outline-none'
+                                className='ocr-transcript'
                                 onChange={(e) => {
                                     setText(e.target.value);
                                 }}
@@ -141,28 +146,15 @@ export default function TextArea(props) {
                                 aria-label={t('recognize.result')}
                                 value={t(error)}
                                 readOnly
-                                className='bg-content1 h-full m-[12px] mb-0 resize-none focus:outline-none text-foreground font-medium'
+                                className='ocr-transcript ocr-error'
                             />
                         )}
                     </>
                 )}
             </CardBody>
-            <CardFooter className='bg-content1 flex justify-start px-[12px]'>
+            {copyStatus && <p className='ocr-copy-status' role='status'>{copyStatus}</p>}
+            <CardFooter className='pane-footer'>
                 <ButtonGroup>
-                    <Tooltip content={t('recognize.copy_text')}>
-                        <Button
-                            aria-label={t('recognize.copy_text')}
-                            isIconOnly
-                            isDisabled={!text}
-                            size='sm'
-                            variant='light'
-                            onPress={() => {
-                                writeText(text);
-                            }}
-                        >
-                            <Copy size={16} />
-                        </Button>
-                    </Tooltip>
                     <Tooltip content={t('recognize.delete_newline')}>
                         <Button
                             aria-label={t('recognize.delete_newline')}
@@ -219,6 +211,22 @@ export default function TextArea(props) {
                         </DropdownMenu>
                     </Dropdown>
                 )}
+                <Button
+                    className='utility-primary ocr-copy'
+                    size='sm'
+                    isDisabled={!text}
+                    onPress={async () => {
+                        try {
+                            await writeText(text);
+                            setCopyStatus(t('capture_card.copied'));
+                        } catch (error) {
+                            setCopyStatus(error?.message ?? String(error));
+                        }
+                    }}
+                    startContent={<Copy size={15} />}
+                >
+                    {t('recognize.copy_text')}
+                </Button>
             </CardFooter>
         </Card>
     );

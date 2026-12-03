@@ -246,7 +246,7 @@ export default function CaptureComposition({ kind, items, onClose }) {
                                                         draggable={false}
                                                     />
                                                     <span
-                                                        className='pointer-events-none absolute flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-white'
+                                                        className='pointer-events-none absolute flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground'
                                                         style={
                                                             point
                                                                 ? {

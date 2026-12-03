@@ -1,4 +1,4 @@
-import { Languages, RotateCw } from 'lucide-react';
+import { ChevronDown, Languages, RotateCw } from 'lucide-react';
 import { Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Button } from '@nextui-org/react';
 import { atom, useAtom, useSetAtom, useAtomValue } from 'jotai';
 import { fetch, Body } from '@tauri-apps/api/http';
@@ -13,8 +13,7 @@ import NoteExport from '../NoteExport';
 import { pluginListAtom } from '..';
 import { osType } from '../../../utils/env';
 import {
-    ServiceSourceType,
-    getServiceSouceType,
+    whetherPluginService,
     getServiceName,
     INSTANCE_NAME_CONFIG_KEY,
     getDisplayInstanceName,
@@ -36,10 +35,18 @@ export default function ControlArea(props) {
     const text = useAtomValue(textAtom);
     const { t } = useTranslation();
 
-    function getInstanceName(instanceKey, serviceNameSupplier) {
-        const instanceConfig = serviceInstanceConfigMap[instanceKey] ?? {};
-        return getDisplayInstanceName(instanceConfig[INSTANCE_NAME_CONFIG_KEY], serviceNameSupplier);
-    }
+    const services = (serviceInstanceList ?? []).map((key) => {
+        const name = getServiceName(key);
+        const plugin = whetherPluginService(key);
+        const info = plugin ? pluginList[name] : builtinService[name]?.info;
+        const label = getDisplayInstanceName(serviceInstanceConfigMap[key]?.[INSTANCE_NAME_CONFIG_KEY], () =>
+            plugin ? info?.display ?? name : t(`services.recognize.${name}.title`, { defaultValue: name })
+        );
+        const icon = info?.icon === 'system' ? `logo/${osType}.svg` : info?.icon;
+        return { key, label, icon };
+    });
+    const currentService = services.find(({ key }) => key === currentServiceInstanceKey);
+    const serviceIcon = (icon) => icon ? <img className='size-4' src={icon} alt='' /> : null;
 
     useEffect(() => {
         if (serviceInstanceList) {
@@ -51,133 +58,91 @@ export default function ControlArea(props) {
     }, [serviceInstanceList, recognizeLanguage]);
 
     return (
-        <div className='ocr-actions snap-glass'>
-            {currentServiceInstanceKey && (
-                <Dropdown>
-                    <DropdownTrigger>
-                        <Button
-                            className='my-auto'
-                            variant='bordered'
-                            size='sm'
-                            startContent={
-                                <img
-                                    className='h-[16px] w-[16px] my-auto'
-                                    src={
-                                        getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN
-                                            ? pluginList[getServiceName(currentServiceInstanceKey)].icon
-                                            : builtinService[getServiceName(currentServiceInstanceKey)].info.icon ===
-                                                'system'
-                                              ? `logo/${osType}.svg`
-                                              : builtinService[getServiceName(currentServiceInstanceKey)].info.icon
-                                    }
-                                />
-                            }
+        <div className='ocr-actions'>
+            <div className='ocr-service-controls snap-glass'>
+                {currentService && (
+                    <Dropdown>
+                        <DropdownTrigger>
+                            <Button
+                                size='sm'
+                                variant='light'
+                                startContent={serviceIcon(currentService.icon)}
+                                endContent={<ChevronDown size={13} />}
+                            >
+                                <span className='ocr-control-label'>{currentService.label}</span>
+                            </Button>
+                        </DropdownTrigger>
+                        <DropdownMenu
+                            aria-label={t('config.service.label')}
+                            className='max-h-[70vh] overflow-y-auto'
+                            onAction={setCurrentServiceInstanceKey}
                         >
-                            {getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN
-                                ? getInstanceName(
-                                      currentServiceInstanceKey,
-                                      () => pluginList[getServiceName(currentServiceInstanceKey)].display
-                                  )
-                                : getInstanceName(currentServiceInstanceKey, () =>
-                                      t(`services.recognize.${currentServiceInstanceKey}.title`)
-                                  )}
-                        </Button>
-                    </DropdownTrigger>
-                    <DropdownMenu
-                        aria-label='service name'
-                        className='max-h-[70vh] overflow-y-auto'
-                        onAction={(key) => {
-                            setCurrentServiceInstanceKey(key);
-                        }}
-                    >
-                        {serviceInstanceList.map((instanceKey) => {
-                            return (
-                                <DropdownItem
-                                    key={instanceKey}
-                                    startContent={
-                                        <img
-                                            className='h-[16px] w-[16px] my-auto'
-                                            src={
-                                                getServiceSouceType(instanceKey) === ServiceSourceType.PLUGIN
-                                                    ? pluginList[getServiceName(instanceKey)].icon
-                                                    : builtinService[getServiceName(instanceKey)].info.icon === 'system'
-                                                      ? `logo/${osType}.svg`
-                                                      : builtinService[getServiceName(instanceKey)].info.icon
-                                            }
-                                        />
-                                    }
-                                >
-                                    {getServiceSouceType(instanceKey) === ServiceSourceType.PLUGIN
-                                        ? getInstanceName(
-                                              instanceKey,
-                                              () => pluginList[getServiceName(instanceKey)].display
-                                          )
-                                        : getInstanceName(instanceKey, () =>
-                                              t(`services.recognize.${instanceKey}.title`)
-                                          )}
-                                </DropdownItem>
-                            );
-                        })}
-                    </DropdownMenu>
-                </Dropdown>
-            )}
-            {language && (
-                <Dropdown>
-                    <DropdownTrigger>
-                        <Button
-                            className='my-auto'
-                            variant='bordered'
-                            size='sm'
+                            {services.map(({ key, label, icon }) => (
+                                <DropdownItem key={key} startContent={serviceIcon(icon)}>{label}</DropdownItem>
+                            ))}
+                        </DropdownMenu>
+                    </Dropdown>
+                )}
+                {language && (
+                    <Dropdown>
+                        <DropdownTrigger>
+                            <Button
+                                endContent={<ChevronDown size={13} />}
+                                variant='light'
+                                size='sm'
+                            >
+                                {t(`languages.${language}`)}
+                            </Button>
+                        </DropdownTrigger>
+                        <DropdownMenu
+                            aria-label={t('config.recognize.language')}
+                            className='max-h-[70vh] overflow-y-auto'
+                            onAction={(key) => {
+                                setLanguage(key);
+                            }}
                         >
-                            {t(`languages.${language}`)}
-                        </Button>
-                    </DropdownTrigger>
-                    <DropdownMenu
-                        aria-label='language'
-                        className='max-h-[70vh] overflow-y-auto'
-                        onAction={(key) => {
-                            setLanguage(key);
-                        }}
-                    >
-                        <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
-                        {languageList.map((name) => {
-                            return <DropdownItem key={name}>{t(`languages.${name}`)}</DropdownItem>;
-                        })}
-                    </DropdownMenu>
-                </Dropdown>
-            )}
-            <Button
-                variant='flat'
-                color='secondary'
-                size='sm'
-                className='my-auto'
-                startContent={<RotateCw size={16} />}
-                onPress={() => {
-                    setRecognizeFlag(nanoid());
-                }}
-            >
-                {t('recognize.recognize')}
-            </Button>
-            <NoteExport onOpenChange={onNoteOpenChange} />
-            <Button
-                variant='flat'
-                color='primary'
-                size='sm'
-                className='my-auto'
-                startContent={<Languages size={16} />}
-                onPress={async () => {
-                    if (text) {
-                        void fetch(`http://127.0.0.1:${serverPort}/translate`, {
-                            method: 'POST',
-                            headers: { 'X-Snapshoot-Token': serverToken || '' },
-                            body: Body.text(text),
-                            responseType: 2,
-                        });
-                    }
-                }}
-            >
-                {t('recognize.translate')}
-            </Button>
+                            <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
+                            {languageList.map((name) => {
+                                return <DropdownItem key={name}>{t(`languages.${name}`)}</DropdownItem>;
+                            })}
+                        </DropdownMenu>
+                    </Dropdown>
+                )}
+                <Button
+                    variant='flat'
+                    size='sm'
+                    className='my-auto'
+                    isDisabled={!currentService}
+                    startContent={<RotateCw size={16} />}
+                    onPress={() => {
+                        setRecognizeFlag(nanoid());
+                    }}
+                >
+                    {t('recognize.recognize')}
+                </Button>
+            </div>
+            <div className='ocr-output-controls'>
+                <NoteExport onOpenChange={onNoteOpenChange} />
+                <Button
+                    variant='flat'
+                    isDisabled={!text}
+                    size='sm'
+                    className='my-auto'
+                    startContent={<Languages size={16} />}
+                    onPress={async () => {
+                        if (text) {
+                            void fetch(`http://127.0.0.1:${serverPort}/translate`, {
+                                method: 'POST',
+                                headers: { 'X-Snapshoot-Token': serverToken || '' },
+                                body: Body.text(text),
+                                responseType: 2,
+                            });
+                        }
+                    }}
+                >
+                    {t('recognize.translate')}
+                </Button>
+            </div>
         </div>
     );
 }

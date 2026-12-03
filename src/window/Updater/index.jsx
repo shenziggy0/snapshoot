@@ -1,4 +1,4 @@
-import { Code, Card, CardBody, Button, Skeleton } from '@nextui-org/react';
+import { Button, Skeleton } from '@nextui-org/react';
 import React, { useEffect, useState } from 'react';
 import { appWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/tauri';
@@ -35,7 +35,7 @@ export default function Updater() {
             ? `${t('updater.new_version', { version: release.latest })}\n\n${release.notes}`
             : t('updater.latest');
     }
-    if (body !== '' && osType === 'Darwin') {
+    if (release?.has_update && osType === 'Darwin') {
         body += `\n\n${t('updater.macos_install_help')}`;
     }
     let downloadUrl = null;
@@ -46,89 +46,58 @@ export default function Updater() {
     }
 
     return (
-        <div className='utility-window'>
-            <header className='utility-bar' data-tauri-drag-region='true'>
-                <h1><Download aria-hidden='true' />{t('updater.title')}</h1>
+        <div
+            className='utility-window update-window'
+            data-platform={osType}
+        >
+            <header
+                className='utility-bar'
+                data-tauri-drag-region='true'
+            >
+                <h1>{t('updater.title')}</h1>
             </header>
-            <Card className='utility-card update-content' shadow='none'>
-                <CardBody>
-                    {body === '' ? (
-                        <div className='space-y-3'>
-                            <Skeleton className='w-3/5 rounded-lg'>
-                                <div className='h-3 w-3/5 rounded-lg bg-default-200'></div>
-                            </Skeleton>
-                            <Skeleton className='w-4/5 rounded-lg'>
-                                <div className='h-3 w-4/5 rounded-lg bg-default-200'></div>
-                            </Skeleton>
-                            <Skeleton className='w-2/5 rounded-lg'>
-                                <div className='h-3 w-2/5 rounded-lg bg-default-300'></div>
-                            </Skeleton>
-                        </div>
-                    ) : (
-                        <ReactMarkdown
-                            className='markdown-body select-text'
-                            components={{
-                                code: ({ node, ...props }) => {
-                                    const { children } = props;
-                                    return <Code size='sm'>{children}</Code>;
-                                },
-                                h2: ({ node, ...props }) => (
-                                    <b>
-                                        <h2
-                                            className='text-[24px]'
-                                            {...props}
-                                        />
-                                        <hr />
-                                        <br />
-                                    </b>
-                                ),
-                                h3: ({ node, ...props }) => (
-                                    <b>
-                                        <br />
-                                        <h3
-                                            className='text-[18px]'
-                                            {...props}
-                                        />
-                                        <br />
-                                    </b>
-                                ),
-                                li: ({ node, ...props }) => {
-                                    const { children } = props;
-                                    return (
-                                        <li
-                                            className='list-disc list-inside'
-                                            children={children}
-                                        />
-                                    );
-                                },
-                            }}
-                        >
-                            {body}
-                        </ReactMarkdown>
-                    )}
-                </CardBody>
-            </Card>
-            <div className='update-actions'>
+            <main
+                className='update-content'
+                aria-busy={!error && release === null}
+            >
+                <img
+                    src='/icon.svg'
+                    className='update-app-icon'
+                    alt=''
+                    draggable={false}
+                />
+                {body === '' ? (
+                    <div
+                        className='update-loading'
+                        role='status'
+                        aria-label={t('updater.title')}
+                    >
+                        <Skeleton className='h-4 w-3/5 rounded-lg' />
+                        <Skeleton className='h-3 w-4/5 rounded-lg' />
+                        <Skeleton className='h-3 w-2/5 rounded-lg' />
+                    </div>
+                ) : (
+                    <ReactMarkdown className='update-notes'>{body}</ReactMarkdown>
+                )}
+            </main>
+            <footer className='update-actions'>
                 <Button
-                    variant='flat'
-                    isDisabled={downloadUrl === null}
-                    color='primary'
-                    onPress={() => {
-                        open(downloadUrl);
-                    }}
+                    variant='light'
+                    className={release && !release.has_update ? 'utility-primary' : undefined}
+                    onPress={() => appWindow.close()}
                 >
-                    {t('updater.download')}
+                    {t(release && !release.has_update ? 'common.ok' : 'updater.cancel')}
                 </Button>
-                <Button
-                    variant='flat'
-                    color='danger'
-                    onPress={() => {
-                        appWindow.close();
-                    }}
-                >
-                    {t('updater.cancel')}
-                </Button>
-            </div>
+                {downloadUrl && (
+                    <Button
+                        className='utility-primary'
+                        startContent={<Download size={16} />}
+                        onPress={() => open(downloadUrl)}
+                    >
+                        {t('updater.download')}
+                    </Button>
+                )}
+            </footer>
         </div>
     );
 }

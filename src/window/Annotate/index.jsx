@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { useToastStyle } from '../../hooks';
 import { renderScene } from './render';
+import { observeOverlaySize } from '../Screenshot/observeOverlaySize';
 import Toolbar from './Toolbar';
 
 function fitDisplay(width, height, stage) {
@@ -198,17 +199,15 @@ export default function Annotate() {
     }, []);
 
     useEffect(() => {
+        const stage = stageRef.current;
         const measure = () => {
             const current = imageRef.current;
-            if (!current) {
-                return;
-            }
-            setBox(fitDisplay(current.naturalWidth, current.naturalHeight, stageRef.current));
+            if (!current) return;
+            const next = fitDisplay(current.naturalWidth, current.naturalHeight, stage);
+            setBox((previous) => previous.w === next.w && previous.h === next.h ? previous : next);
         };
-        measure();
-        const observer = new ResizeObserver(measure);
-        observer.observe(stageRef.current);
-        return () => observer.disconnect();
+        // The bottom toolbar can wrap or expand without resizing the window.
+        return observeOverlaySize([stage, stage.parentElement], measure);
     }, [image]);
 
     useEffect(() => {
@@ -437,7 +436,7 @@ export default function Annotate() {
                 }}
             >
                 {loadError ? (
-                    <div className='max-w-[90%] px-4 text-center text-sm text-snap-100'>{loadError}</div>
+                    <div role='alert' className='max-w-[90%] px-4 text-center text-sm'>{loadError}</div>
                 ) : (
                     <div
                         className='relative'

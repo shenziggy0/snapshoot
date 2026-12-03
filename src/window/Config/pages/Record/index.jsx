@@ -4,21 +4,20 @@ import { Video } from 'lucide-react';
 import { invoke } from '@tauri-apps/api';
 import { open } from '@tauri-apps/api/dialog';
 import { useTranslation } from 'react-i18next';
-import { useConfig } from '../../../../hooks';
+import { flushRecordingSettings, useRecordingSetting } from './preferences';
 import { osType } from '../../../../utils/env';
-import { store } from '../../../../utils/store';
 
 export default function Record() {
     const { t } = useTranslation();
-    const [resolution, setResolution] = useConfig('record_resolution', 'original');
-    const [fps, setFps] = useConfig('record_fps', 30);
-    const [quality, setQuality] = useConfig('record_quality', 'standard');
-    const [cursor, setCursor] = useConfig('record_cursor', true);
-    const [audio, setAudio] = useConfig('record_system_audio', false);
-    const [microphone, setMicrophone] = useConfig('record_microphone', false);
-    const [directory, setDirectory] = useConfig('record_save_dir', '');
-    const [support, setSupport] = useState(null);
     const [error, setError] = useState('');
+    const [resolution, setResolution] = useRecordingSetting('record_resolution', 'original', setError);
+    const [fps, setFps] = useRecordingSetting('record_fps', 30, setError);
+    const [quality, setQuality] = useRecordingSetting('record_quality', 'standard', setError);
+    const [cursor, setCursor] = useRecordingSetting('record_cursor', true, setError);
+    const [audio, setAudio] = useRecordingSetting('record_system_audio', false, setError);
+    const [microphone, setMicrophone] = useRecordingSetting('record_microphone', false, setError);
+    const [directory, setDirectory] = useRecordingSetting('record_save_dir', '', setError);
+    const [support, setSupport] = useState(null);
     const [starting, setStarting] = useState(false);
     const microphoneUnavailable = microphone === true && support && !support.microphone;
     const audioUnavailable = microphoneUnavailable || (audio === true && support && !support.system_audio);
@@ -50,21 +49,15 @@ export default function Record() {
         setStarting(true);
         setError('');
         try {
-            // The configuration fields debounce saves. Flush the values shown
-            // next to Start so an immediate click uses the selected settings.
-            await Promise.all(
-                Object.entries({
-                    record_resolution: resolution,
-                    record_fps: fps,
-                    record_quality: quality,
-                    record_cursor: cursor,
-                    record_system_audio: audio,
-                    record_microphone: microphone,
-                    record_save_dir: directory,
-                }).map(([key, value]) => store.set(key, value))
-            );
-            await store.save();
-            await invoke('reload_store');
+            await flushRecordingSettings({
+                record_resolution: resolution,
+                record_fps: fps,
+                record_quality: quality,
+                record_cursor: cursor,
+                record_system_audio: audio,
+                record_microphone: microphone,
+                record_save_dir: directory,
+            });
             await invoke('start_capture', { mode: 'record' });
         } catch (e) {
             setError(String(e));

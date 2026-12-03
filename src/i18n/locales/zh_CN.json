@@ -102,6 +102,14 @@
             "he": "希伯来语"
         },
         "config": {
+            "home": {
+                "label": "工作台",
+                "capture_title": "截图与录屏",
+                "view_all": "查看全部",
+                "empty": "暂无最近内容",
+                "empty_hint": "截图、录屏和翻译记录会显示在这里。",
+                "record": "开始录屏"
+            },
             "recent": {
                 "label": "最近使用"
             },
@@ -604,6 +612,9 @@
             "delete_space": "删除空格"
         },
         "annotate": {
+            "ocr_overlay": "截图内转文字",
+            "draw_tools": "标注工具",
+            "copy_text": "复制文字",
             "redact_preview": "确认打码",
             "redact_manual": "手工补遮",
             "redact_failed": "自动识别失败，可手工补遮。",

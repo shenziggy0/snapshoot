@@ -1,72 +1,32 @@
 import ToolButton from '../Annotate/ToolButton';
+import { DrawingPalette, DrawingToggle } from '../Annotate/DrawingTools';
 import {
-    Blend,
-    Circle,
-    Copy,
-    Download,
-    FileText,
-    GalleryVerticalEnd,
-    Grid3X3,
-    Highlighter,
-    Languages,
-    ListOrdered,
-    LoaderCircle,
-    Minus,
-    MoveUpRight,
-    Pin,
-    Redo2,
-    ShieldCheck,
-    Spline,
-    Square,
-    Type,
-    Undo2,
-    Video,
-    X,
+    Copy, Download, GalleryVerticalEnd, Languages, LoaderCircle, Pin, Redo2, ScanText,
+    ShieldCheck, Undo2, Video, X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import React from 'react';
-
-const COLORS = ['#e11d48', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#6366f1', '#111827', '#ffffff'];
-const STROKES = [2, 4, 8, 12];
-const FONTS = [16, 24, 36, 52];
-
-const TOOLS = [
-    { id: 'rect', icon: Square, label: 'annotate.rect' },
-    { id: 'ellipse', icon: Circle, label: 'annotate.ellipse' },
-    { id: 'line', icon: Minus, label: 'annotate.line' },
-    { id: 'arrow', icon: MoveUpRight, label: 'annotate.arrow' },
-    { id: 'pen', icon: Spline, label: 'annotate.pen' },
-    { id: 'highlighter', icon: Highlighter, label: 'annotate.highlighter' },
-    { id: 'text', icon: Type, label: 'annotate.text' },
-    { id: 'mosaic', icon: Grid3X3, label: 'annotate.mosaic' },
-    { id: 'blur', icon: Blend, label: 'annotate.blur' },
-    { id: 'number', icon: ListOrdered, label: 'annotate.number' },
-];
+import React, { useState } from 'react';
 
 export default function CaptureToolbar(props) {
     const { t } = useTranslation();
+    const [expanded, setExpanded] = useState(false);
     const {
         tool,
-        setTool,
-        color,
-        setColor,
-        strokeWidth,
-        setStrokeWidth,
-        fontSize,
-        setFontSize,
         canUndo,
         canRedo,
         onUndo,
         onRedo,
-        onCardText,
+        onInlineOcr,
         onInlineTranslate,
-        inlineTranslatePending = false,
+        inlineMode,
+        inlinePending = false,
         onRedact,
         redactPending = false,
         onLongScreenshot,
         onScreenRecord,
         recordIntent = false,
         longCaptureActive = false,
+        longCaptureMessage,
         copyBusy = false,
         onPin,
         onSave,
@@ -74,7 +34,20 @@ export default function CaptureToolbar(props) {
         onClose,
     } = props;
 
-    const showProps = Boolean(tool) && !longCaptureActive;
+    const inlineTranslatePending = inlinePending && inlineMode === 'translate';
+    const inlineOcrPending = inlinePending && inlineMode === 'ocr';
+    if (longCaptureActive) {
+        return (
+            <div className='snap-tools snap-tools-row snap-long-controls snap-glass'>
+                <GalleryVerticalEnd aria-hidden='true' />
+                <span className='snap-long-status' role='status'>{longCaptureMessage}</span>
+                <ToolButton title={t('annotate.copy')} primary disabled={copyBusy} onClick={onCopy}>
+                    <Copy />{t('annotate.copy')}
+                </ToolButton>
+                <ToolButton title={t('annotate.close')} onClick={onClose}><X /></ToolButton>
+            </div>
+        );
+    }
 
     if (recordIntent) {
         return (
@@ -99,162 +72,114 @@ export default function CaptureToolbar(props) {
     }
 
     return (
-        <div className='snap-tools flex flex-col items-center gap-1'>
-            <div className='snap-tools-row snap-glass'>
-                {TOOLS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                        <ToolButton
-                            key={item.id}
-                            title={t(item.label)}
-                            active={tool === item.id}
-                            disabled={longCaptureActive}
-                            onClick={() => setTool(tool === item.id ? '' : item.id)}
-                        >
-                            <Icon size={16} />
-                        </ToolButton>
-                    );
-                })}
-                <span className='snap-tools-divider' aria-hidden='true' />
-                <ToolButton
-                    title={t('annotate.undo')}
-                    disabled={longCaptureActive || !canUndo}
-                    onClick={onUndo}
-                >
-                    <Undo2 size={16} />
-                </ToolButton>
-                <ToolButton
-                    title={t('annotate.redo')}
-                    disabled={longCaptureActive || !canRedo}
-                    onClick={onRedo}
-                >
-                    <Redo2 size={16} />
-                </ToolButton>
-                <span className='snap-tools-divider' aria-hidden='true' />
-                {onLongScreenshot && !longCaptureActive && (
-                    <ToolButton
-                        title={t('annotate.long_screenshot')}
-                        onClick={onLongScreenshot}
-                    >
-                        <GalleryVerticalEnd size={16} />
-                    </ToolButton>
-                )}
-                {onScreenRecord && (
-                    <ToolButton
-                        title={t('screen_record.label')}
-                        disabled={longCaptureActive}
-                        onClick={onScreenRecord}
-                    >
-                        <Video size={18} />
-                    </ToolButton>
-                )}
-                <ToolButton
-                    title={t('capture_card.convert')}
-                    disabled={longCaptureActive || redactPending}
-                    onClick={onCardText}
-                >
-                    <FileText size={16} />
-                </ToolButton>
-                {onInlineTranslate && (
-                    <ToolButton
-                        title={t(inlineTranslatePending ? 'annotate.translating' : 'annotate.translate_overlay')}
-                        busy={inlineTranslatePending}
-                        disabled={longCaptureActive || redactPending || inlineTranslatePending}
-                        onClick={onInlineTranslate}
-                    >
-                        {inlineTranslatePending ? (
-                            <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' />
-                        ) : (
-                            <Languages aria-hidden='true' />
-                        )}
-                    </ToolButton>
-                )}
-                {onRedact && (
-                    <ToolButton
-                        title={t(redactPending ? 'annotate.redacting' : 'annotate.privacy')}
-                        disabled={longCaptureActive || redactPending}
-                        onClick={onRedact}
-                    >
-                        <ShieldCheck size={16} />
-                    </ToolButton>
-                )}
-                <ToolButton
-                    title={t('annotate.pin')}
-                    disabled={longCaptureActive || redactPending}
-                    onClick={onPin}
-                >
-                    <Pin size={16} />
-                </ToolButton>
-                <ToolButton
-                    title={t('annotate.save')}
-                    disabled={longCaptureActive || redactPending}
-                    onClick={onSave}
-                >
-                    <Download size={16} />
-                </ToolButton>
-                <ToolButton
-                    title={`${t('annotate.copy')} (Enter)`}
-                    disabled={copyBusy || redactPending}
-                    primary
-                    onClick={onCopy}
-                >
-                    <Copy size={16} />
-                    {t('annotate.copy')}
-                </ToolButton>
-                <ToolButton
-                    title={`${t('annotate.close')} (Esc)`}
-                    onClick={onClose}
-                >
-                    <X size={16} />
-                </ToolButton>
-            </div>
-            {showProps && (
-                <div className='snap-tools-options snap-glass'>
-                    {COLORS.map((item) => (
-                        <button
-                            key={item}
-                            type='button'
-                            title={`${t('annotate.color')} · ${item}`}
-                            aria-pressed={color === item}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onClick={() => setColor(item)}
-                            className='snap-swatch'
-                            style={{ '--swatch': item }}
-                        />
-                    ))}
-                    <span className='snap-tools-divider' aria-hidden='true' />
-                    {STROKES.map((item) => (
-                        <button
-                            key={item}
-                            type='button'
-                            title={`${t('annotate.stroke')} · ${item} px`}
-                            aria-pressed={strokeWidth === item}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onClick={() => setStrokeWidth(item)}
-                            className='snap-option'
-                        >
-                            {item}
-                        </button>
-                    ))}
-                    {tool === 'text' && (
+        <div className='snap-tools snap-capture-tools'>
+            <div className='snap-toolbelt'>
+                <div className='snap-tools-row snap-glass'>
+                    <DrawingToggle tool={tool} expanded={expanded} onClick={() => setExpanded(!expanded)} />
+                    {(canUndo || canRedo) && (
                         <>
-                            <span className='snap-tools-divider' aria-hidden='true' />
-                            {FONTS.map((item) => (
-                                <button
-                                    key={item}
-                                    type='button'
-                                    title={`${t('annotate.font')} · ${item} px`}
-                                    aria-pressed={fontSize === item}
-                                    onMouseDown={(event) => event.stopPropagation()}
-                                    onClick={() => setFontSize(item)}
-                                    className='snap-option'
-                                >
-                                    {item}
-                                </button>
-                            ))}
+                            <ToolButton
+                                title={t('annotate.undo')}
+                                disabled={!canUndo}
+                                onClick={onUndo}
+                            >
+                                <Undo2 size={16} />
+                            </ToolButton>
+                            <ToolButton
+                                title={t('annotate.redo')}
+                                disabled={!canRedo}
+                                onClick={onRedo}
+                            >
+                                <Redo2 size={16} />
+                            </ToolButton>
                         </>
                     )}
+                    <span className='snap-tools-divider' aria-hidden='true' />
+                    {onLongScreenshot && (
+                        <ToolButton
+                            title={t('annotate.long_screenshot')}
+                            onClick={onLongScreenshot}
+                        >
+                            <GalleryVerticalEnd size={16} />
+                        </ToolButton>
+                    )}
+                    {onScreenRecord && (
+                        <ToolButton
+                            title={t('screen_record.label')}
+                            onClick={onScreenRecord}
+                        >
+                            <Video size={18} />
+                        </ToolButton>
+                    )}
+                    <ToolButton
+                        title={t('annotate.ocr_overlay')}
+                        active={inlineMode === 'ocr'}
+                        busy={inlineOcrPending}
+                        disabled={redactPending || inlineOcrPending}
+                        onClick={(event) => { setExpanded(false); onInlineOcr(event); }}
+                    >
+                        {inlineOcrPending ? <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' /> : <ScanText />}
+                        <span className='snap-inline-ocr-label'>{t('annotate.ocr_overlay')}</span>
+                    </ToolButton>
+                    {onInlineTranslate && (
+                        <ToolButton
+                            title={t(inlineTranslatePending ? 'annotate.translating' : 'annotate.translate_overlay')}
+                            active={inlineMode === 'translate'}
+                            busy={inlineTranslatePending}
+                            disabled={redactPending || inlineTranslatePending}
+                            onClick={(event) => { setExpanded(false); onInlineTranslate(event); }}
+                        >
+                            {inlineTranslatePending ? (
+                                <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' />
+                            ) : (
+                                <Languages aria-hidden='true' />
+                            )}
+                        </ToolButton>
+                    )}
+                    {onRedact && (
+                        <ToolButton
+                            title={t(redactPending ? 'annotate.redacting' : 'annotate.privacy')}
+                            disabled={redactPending}
+                            onClick={onRedact}
+                        >
+                            <ShieldCheck size={16} />
+                        </ToolButton>
+                    )}
                 </div>
+                <div className='snap-tools-row snap-glass'>
+                    <ToolButton
+                        title={t('annotate.pin')}
+                        disabled={redactPending}
+                        onClick={onPin}
+                    >
+                        <Pin size={16} />
+                    </ToolButton>
+                    <ToolButton
+                        title={t('annotate.save')}
+                        disabled={redactPending}
+                        onClick={onSave}
+                    >
+                        <Download size={16} />
+                    </ToolButton>
+                    <ToolButton
+                        title={`${t('annotate.copy')} (Enter)`}
+                        disabled={copyBusy || redactPending}
+                        primary
+                        onClick={onCopy}
+                    >
+                        <Copy size={16} />
+                        {t('annotate.copy')}
+                    </ToolButton>
+                    <ToolButton
+                        title={`${t('annotate.close')} (Esc)`}
+                        onClick={onClose}
+                    >
+                        <X size={16} />
+                    </ToolButton>
+                </div>
+            </div>
+            {expanded && (
+                <DrawingPalette capture {...props} />
             )}
         </div>
     );

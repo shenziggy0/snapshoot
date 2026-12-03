@@ -1,4 +1,4 @@
-import { ChevronsDownUp, ChevronsUpDown, Copy, Replace, RotateCw, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, GripVertical, Copy, Replace, RotateCw, Volume2 } from 'lucide-react';
 import {
     Card,
     CardBody,
@@ -11,19 +11,16 @@ import {
     DropdownMenu,
     DropdownTrigger,
     Tooltip,
-    useProviderContext,
 } from '@nextui-org/react';
 import { BaseDirectory, readTextFile } from '@tauri-apps/api/fs';
 import { sendNotification } from '@tauri-apps/api/notification';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { writeText } from '@tauri-apps/api/clipboard';
 import PulseLoader from 'react-spinners/PulseLoader';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { nanoid } from 'nanoid';
-import { useSpring, animated } from '@react-spring/web';
-import useMeasure from 'react-use-measure';
 
 import * as builtinCollectionServices from '../../../../services/collection';
 import { sourceLanguageAtom, targetLanguageAtom } from '../LanguageArea';
@@ -73,7 +70,8 @@ export default function TargetArea(props) {
         return getDisplayInstanceName(instanceConfig[INSTANCE_NAME_CONFIG_KEY], serviceNameSupplier);
     }
 
-    const [appFontSize] = useConfig('app_font_size', 16);
+    const resultField = useRef(null);
+    const [fontSize] = useConfig('app_font_size', 16);
     const [collectionServiceList] = useConfig('collection_service_list', []);
     const [ttsServiceList] = useConfig('tts_service_list', ['lingva_tts']);
     const [translateSecondLanguage] = useConfig('translate_second_language', 'en');
@@ -94,7 +92,6 @@ export default function TargetArea(props) {
     const detectLanguage = useAtomValue(detectLanguageAtom);
     const [ttsPluginInfo, setTtsPluginInfo] = useState();
     const { t } = useTranslation();
-    const textAreaRef = useRef();
     const translateId = useRef(null);
     const toastStyle = useToastStyle();
     const speak = useVoice();
@@ -324,15 +321,18 @@ export default function TargetArea(props) {
         }
     };
 
-    // hide empty textarea
-    useEffect(() => {
-        if (textAreaRef.current !== null) {
-            textAreaRef.current.style.height = '0px';
-            if (result !== '') {
-                textAreaRef.current.style.height = textAreaRef.current.scrollHeight + 'px';
-            }
-        }
-    }, [result]);
+    // A read-only field keeps native Select All and keyboard copying scoped to this result.
+    useLayoutEffect(() => {
+        const field = resultField.current;
+        if (hide || !field) return;
+        const fit = () => {
+            field.style.height = '0px';
+            field.style.height = field.scrollHeight + 'px';
+        };
+        fit();
+        window.addEventListener('resize', fit);
+        return () => window.removeEventListener('resize', fit);
+    }, [result, hide, fontSize]);
 
     // refresh tts config
     useEffect(() => {
@@ -375,15 +375,6 @@ export default function TargetArea(props) {
         }
     };
 
-    const [boundRef, bounds] = useMeasure({ scroll: true });
-    const reduceMotion = useProviderContext()?.disableAnimation ?? false;
-    const resultHeight = hide ? 0 : bounds.height;
-    const springs = useSpring({
-        from: { height: 0 },
-        to: { height: resultHeight },
-        immediate: reduceMotion,
-    });
-
     const serviceName = getServiceName(currentTranslateServiceInstanceKey);
     const serviceDisplayName = getInstanceName(currentTranslateServiceInstanceKey, () =>
         whetherPluginService(currentTranslateServiceInstanceKey)
@@ -394,13 +385,12 @@ export default function TargetArea(props) {
     return (
         <Card
             shadow='none'
-            className='utility-card'
+            className='utility-card translation-service'
         >
             <CardHeader
-                className='translation-service-heading flex justify-between'
-                {...drag}
+                className='translation-service-heading'
             >
-                {/* current service instance and available service instance to change */}
+                <span {...drag} className='translation-grip'><GripVertical size={16} aria-hidden='true' /></span>
                 <div className='flex'>
                     <Dropdown>
                         <DropdownTrigger>
@@ -433,7 +423,7 @@ export default function TargetArea(props) {
                             </Button>
                         </DropdownTrigger>
                         <DropdownMenu
-                            aria-label='app language'
+                            aria-label={t('config.service.translate')}
                             className='max-h-[40vh] overflow-y-auto'
                             onAction={(key) => {
                                 setCurrentTranslateServiceInstanceKey(key);
@@ -490,247 +480,298 @@ export default function TargetArea(props) {
                         variant='light'
                         aria-label={t('config.translate.target')}
                         aria-expanded={!hide}
-                        className='h-[28px] w-[28px]'
                         onPress={() => setHide(!hide)}
                     >
                         {hide ? (
-                            <ChevronsUpDown size={16} />
+                            <ChevronRight size={16} />
                         ) : (
-                            <ChevronsDownUp size={16} />
+                            <ChevronDown size={16} />
                         )}
                     </Button>
                 </div>
             </CardHeader>
-            <animated.div style={reduceMotion ? { height: resultHeight } : springs}>
-                <div ref={boundRef}>
-                    {/* result content */}
-                    <CardBody className={`p-[12px] pb-0 ${hide && 'h-0 p-0'}`}>
-                        {typeof result === 'string' ? (
+            <div hidden={hide}>
+                {/* result content */}
+                <CardBody className='translation-output'>
+                    {typeof result === 'string' ? (
+                        result && (
                             <textarea
-                                aria-label={`${t('config.translate.target')} · ${serviceDisplayName}`}
-                                ref={textAreaRef}
-                                className={`text-[${appFontSize}px] h-0 resize-none bg-transparent select-text outline-none`}
+                                ref={resultField}
                                 readOnly
+                                className='translation-text'
+                                aria-label={`${t('config.translate.target')} · ${serviceDisplayName}`}
                                 value={result}
                             />
-                        ) : (
-                            <div>
-                                {result['pronunciations'] &&
-                                    result['pronunciations'].map((pronunciation) => {
-                                        return (
-                                            <div key={nanoid()}>
-                                                {pronunciation['region'] && (
-                                                    <span
-                                                        className={`text-[${appFontSize}px] mr-[12px] text-default-500`}
-                                                    >
-                                                        {pronunciation['region']}
-                                                    </span>
-                                                )}
-                                                {pronunciation['symbol'] && (
-                                                    <span
-                                                        className={`text-[${appFontSize}px] mr-[12px] text-default-500`}
-                                                    >
-                                                        {pronunciation['symbol']}
-                                                    </span>
-                                                )}
-                                                {pronunciation.voice?.length > 0 && typeof pronunciation.voice !== 'string' && (
-                                                    <Button
-                                                        isIconOnly
-                                                        size='sm'
-                                                        variant='light'
-                                                        aria-label={[t('translate.speak'), pronunciation.region].filter(Boolean).join(' · ')}
-                                                        onPress={() => speak(pronunciation.voice)}
-                                                    >
-                                                        <Volume2 size={16} aria-hidden='true' />
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                {result['explanations'] &&
-                                    result['explanations'].map((explanations) => {
-                                        return (
-                                            <div key={nanoid()}>
-                                                {explanations['explains'] &&
-                                                    explanations['explains'].map((explain, index) => {
-                                                        return (
-                                                            <span key={nanoid()}>
-                                                                {index === 0 ? (
-                                                                    <>
-                                                                        <span
-                                                                            className={`text-[${appFontSize - 2}px] text-default-500 mr-[12px]`}
-                                                                        >
-                                                                            {explanations['trait']}
-                                                                        </span>
-                                                                        <span
-                                                                            className={`font-bold text-[${appFontSize}px] select-text`}
-                                                                        >
-                                                                            {explain}
-                                                                        </span>
-                                                                        <br />
-                                                                    </>
-                                                                ) : (
+                        )
+                    ) : (
+                        <div>
+                            {result['pronunciations'] &&
+                                result['pronunciations'].map((pronunciation) => {
+                                    return (
+                                        <div key={nanoid()}>
+                                            {pronunciation['region'] && (
+                                                <span
+                                                    className={`text-[1rem] mr-[12px] text-default-500`}
+                                                >
+                                                    {pronunciation['region']}
+                                                </span>
+                                            )}
+                                            {pronunciation['symbol'] && (
+                                                <span
+                                                    className={`text-[1rem] mr-[12px] text-default-500`}
+                                                >
+                                                    {pronunciation['symbol']}
+                                                </span>
+                                            )}
+                                            {pronunciation.voice?.length > 0 && typeof pronunciation.voice !== 'string' && (
+                                                <Button
+                                                    isIconOnly
+                                                    size='sm'
+                                                    variant='light'
+                                                    aria-label={[t('translate.speak'), pronunciation.region].filter(Boolean).join(' · ')}
+                                                    onPress={() => speak(pronunciation.voice)}
+                                                >
+                                                    <Volume2 size={16} aria-hidden='true' />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            {result['explanations'] &&
+                                result['explanations'].map((explanations) => {
+                                    return (
+                                        <div key={nanoid()}>
+                                            {explanations['explains'] &&
+                                                explanations['explains'].map((explain, index) => {
+                                                    return (
+                                                        <span key={nanoid()}>
+                                                            {index === 0 ? (
+                                                                <>
                                                                     <span
-                                                                        className={`text-[${appFontSize - 2}px] text-default-500 select-text mr-1`}
-                                                                        key={nanoid()}
+                                                                        className={`text-[.875rem] text-default-500 mr-[12px]`}
+                                                                    >
+                                                                        {explanations['trait']}
+                                                                    </span>
+                                                                    <span
+                                                                        className={`font-bold text-[1rem] select-text`}
                                                                     >
                                                                         {explain}
                                                                     </span>
-                                                                )}
-                                                            </span>
-                                                        );
-                                                    })}
-                                            </div>
-                                        );
-                                    })}
-                                <br />
-                                {result['associations'] &&
-                                    result['associations'].map((association) => {
-                                        return (
-                                            <div key={nanoid()}>
-                                                <span className={`text-[${appFontSize}px] text-default-500`}>
-                                                    {association}
-                                                </span>
-                                            </div>
-                                        );
-                                    })}
-                                {result['sentence'] &&
-                                    result['sentence'].map((sentence, index) => {
-                                        return (
-                                            <div key={nanoid()}>
-                                                <span className={`text-[${appFontSize - 2}px] mr-[12px]`}>
-                                                    {index + 1}.
-                                                </span>
-                                                <>
-                                                    {sentence['source'] && (
-                                                        <span
-                                                            className={`text-[${appFontSize}px] select-text`}
-                                                            dangerouslySetInnerHTML={{
-                                                                __html: sanitizeHtml(sentence['source']),
-                                                            }}
-                                                        />
-                                                    )}
-                                                </>
-                                                <>
-                                                    {sentence['target'] && (
-                                                        <div
-                                                            className={`text-[${appFontSize}px] select-text text-default-500`}
-                                                            dangerouslySetInnerHTML={{
-                                                                __html: sanitizeHtml(sentence['target']),
-                                                            }}
-                                                        />
-                                                    )}
-                                                </>
-                                            </div>
-                                        );
-                                    })}
-                            </div>
-                        )}
-                        {error !== '' ? (
-                            error.split('\n').map((v) => {
-                                return (
-                                    <p
-                                        key={v}
-                                        className={`text-[${appFontSize}px] text-foreground font-medium`}
-                                    >
-                                        {v}
-                                    </p>
-                                );
-                            })
-                        ) : (
-                            <></>
-                        )}
-                    </CardBody>
-                    <CardFooter
-                        className={`bg-content1 rounded-none rounded-b-[10px] flex px-[12px] p-[5px] ${hide && 'hidden'}`}
-                    >
-                        <ButtonGroup>
-                            {/* speak button */}
-                            <Tooltip content={t('translate.speak')}>
-                                <Button
-                                    aria-label={t('translate.speak')}
-                                    isIconOnly
-                                    variant='light'
-                                    size='sm'
-                                    isDisabled={typeof result !== 'string' || result === ''}
-                                    onPress={() => {
-                                        handleSpeak().catch((e) => {
-                                            toast.error(e.toString(), { style: toastStyle });
-                                        });
-                                    }}
+                                                                    <br />
+                                                                </>
+                                                            ) : (
+                                                                <span
+                                                                    className={`text-[.875rem] text-default-500 select-text mr-1`}
+                                                                    key={nanoid()}
+                                                                >
+                                                                    {explain}
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    );
+                                                })}
+                                        </div>
+                                    );
+                                })}
+                            <br />
+                            {result['associations'] &&
+                                result['associations'].map((association) => {
+                                    return (
+                                        <div key={nanoid()}>
+                                            <span className={`text-[1rem] text-default-500`}>
+                                                {association}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            {result['sentence'] &&
+                                result['sentence'].map((sentence, index) => {
+                                    return (
+                                        <div key={nanoid()}>
+                                            <span className={`text-[.875rem] mr-[12px]`}>
+                                                {index + 1}.
+                                            </span>
+                                            <>
+                                                {sentence['source'] && (
+                                                    <span
+                                                        className={`text-[1rem] select-text`}
+                                                        dangerouslySetInnerHTML={{
+                                                            __html: sanitizeHtml(sentence['source']),
+                                                        }}
+                                                    />
+                                                )}
+                                            </>
+                                            <>
+                                                {sentence['target'] && (
+                                                    <div
+                                                        className={`text-[1rem] select-text text-default-500`}
+                                                        dangerouslySetInnerHTML={{
+                                                            __html: sanitizeHtml(sentence['target']),
+                                                        }}
+                                                    />
+                                                )}
+                                            </>
+                                        </div>
+                                    );
+                                })}
+                        </div>
+                    )}
+                    {error !== '' ? (
+                        error.split('\n').map((v) => {
+                            return (
+                                <p
+                                    key={v}
+                                    className={`text-[1rem] text-foreground font-medium`}
                                 >
-                                    <Volume2 size={16} />
-                                </Button>
-                            </Tooltip>
-                            {/* copy button */}
-                            <Tooltip content={t('translate.copy')}>
-                                <Button
-                                    aria-label={t('translate.copy')}
-                                    isIconOnly
-                                    variant='light'
-                                    size='sm'
-                                    isDisabled={typeof result !== 'string' || result === ''}
-                                    onPress={() => {
-                                        writeText(result);
-                                    }}
-                                >
-                                    <Copy size={16} />
-                                </Button>
-                            </Tooltip>
-                            {/* translate back button */}
-                            <Tooltip content={t('translate.translate_back')}>
-                                <Button
-                                    aria-label={t('translate.translate_back')}
-                                    isIconOnly
-                                    variant='light'
-                                    size='sm'
-                                    isDisabled={typeof result !== 'string' || result === ''}
-                                    onPress={async () => {
-                                        const id = nanoid();
-                                        translateId.current = id;
-                                        setError('');
-                                        let newTargetLanguage = sourceLanguage;
-                                        if (sourceLanguage === 'auto') {
-                                            newTargetLanguage = detectLanguage;
+                                    {v}
+                                </p>
+                            );
+                        })
+                    ) : (
+                        <></>
+                    )}
+                </CardBody>
+                <CardFooter
+                    className='pane-footer'
+                >
+                    <ButtonGroup>
+                        {/* speak button */}
+                        <Tooltip content={t('translate.speak')}>
+                            <Button
+                                aria-label={t('translate.speak')}
+                                isIconOnly
+                                variant='light'
+                                size='sm'
+                                isDisabled={typeof result !== 'string' || result === ''}
+                                onPress={() => {
+                                    handleSpeak().catch((e) => {
+                                        toast.error(e.toString(), { style: toastStyle });
+                                    });
+                                }}
+                            >
+                                <Volume2 size={16} />
+                            </Button>
+                        </Tooltip>
+                        {/* copy button */}
+                        <Tooltip content={t('translate.copy')}>
+                            <Button
+                                aria-label={t('translate.copy')}
+                                isIconOnly
+                                variant='light'
+                                size='sm'
+                                isDisabled={typeof result !== 'string' || result === ''}
+                                onPress={() => {
+                                    writeText(result);
+                                }}
+                            >
+                                <Copy size={16} />
+                            </Button>
+                        </Tooltip>
+                        {/* translate back button */}
+                        <Tooltip content={t('translate.translate_back')}>
+                            <Button
+                                aria-label={t('translate.translate_back')}
+                                isIconOnly
+                                variant='light'
+                                size='sm'
+                                isDisabled={typeof result !== 'string' || result === ''}
+                                onPress={async () => {
+                                    const id = nanoid();
+                                    translateId.current = id;
+                                    setError('');
+                                    let newTargetLanguage = sourceLanguage;
+                                    if (sourceLanguage === 'auto') {
+                                        newTargetLanguage = detectLanguage;
+                                    }
+                                    let newSourceLanguage = targetLanguage;
+                                    if (sourceLanguage === 'auto') {
+                                        newSourceLanguage = 'auto';
+                                    }
+                                    if (whetherPluginService(currentTranslateServiceInstanceKey)) {
+                                        const pluginInfo =
+                                            pluginList['translate'][
+                                                getServiceName(currentTranslateServiceInstanceKey)
+                                            ];
+                                        if (
+                                            newSourceLanguage in pluginInfo.language &&
+                                            newTargetLanguage in pluginInfo.language
+                                        ) {
+                                            setIsLoading(true);
+                                            setHide(true);
+                                            const instanceConfig =
+                                                serviceInstanceConfigMap[currentTranslateServiceInstanceKey];
+                                            instanceConfig['enable'] = 'true';
+                                            const setHideOnce = invokeOnce(setHide);
+                                            let [func, utils] = await invoke_plugin(
+                                                'translate',
+                                                getServiceName(currentTranslateServiceInstanceKey)
+                                            );
+                                            func(
+                                                result.trim(),
+                                                pluginInfo.language[newSourceLanguage],
+                                                pluginInfo.language[newTargetLanguage],
+                                                {
+                                                    config: instanceConfig,
+                                                    detect: detectLanguage,
+                                                    setResult: (v) => {
+                                                        if (translateId.current !== id) return;
+                                                        setResult(v);
+                                                        setHideOnce(false);
+                                                    },
+                                                    utils,
+                                                }
+                                            ).then(
+                                                (v) => {
+                                                    if (translateId.current !== id) return;
+                                                    if (v === result) {
+                                                        setResult(v + ' ');
+                                                    } else {
+                                                        setResult(v.trim());
+                                                    }
+                                                    setIsLoading(false);
+                                                    if (v !== '') {
+                                                        setHideOnce(false);
+                                                    }
+                                                },
+                                                (e) => {
+                                                    if (translateId.current !== id) return;
+                                                    setError(describeTranslateError(e, t));
+                                                    setIsLoading(false);
+                                                }
+                                            );
+                                        } else {
+                                            setError('Language not supported');
                                         }
-                                        let newSourceLanguage = targetLanguage;
-                                        if (sourceLanguage === 'auto') {
-                                            newSourceLanguage = 'auto';
-                                        }
-                                        if (whetherPluginService(currentTranslateServiceInstanceKey)) {
-                                            const pluginInfo =
-                                                pluginList['translate'][
-                                                    getServiceName(currentTranslateServiceInstanceKey)
-                                                ];
-                                            if (
-                                                newSourceLanguage in pluginInfo.language &&
-                                                newTargetLanguage in pluginInfo.language
-                                            ) {
-                                                setIsLoading(true);
-                                                setHide(true);
-                                                const instanceConfig =
-                                                    serviceInstanceConfigMap[currentTranslateServiceInstanceKey];
-                                                instanceConfig['enable'] = 'true';
-                                                const setHideOnce = invokeOnce(setHide);
-                                                let [func, utils] = await invoke_plugin(
-                                                    'translate',
-                                                    getServiceName(currentTranslateServiceInstanceKey)
-                                                );
-                                                func(
+                                    } else {
+                                        const LanguageEnum =
+                                            builtinServices[getServiceName(currentTranslateServiceInstanceKey)]
+                                                .Language;
+                                        if (
+                                            newSourceLanguage in LanguageEnum &&
+                                            newTargetLanguage in LanguageEnum
+                                        ) {
+                                            setIsLoading(true);
+                                            setHide(true);
+                                            const instanceConfig =
+                                                serviceInstanceConfigMap[currentTranslateServiceInstanceKey];
+                                            const setHideOnce = invokeOnce(setHide);
+                                            builtinServices[getServiceName(currentTranslateServiceInstanceKey)]
+                                                .translate(
                                                     result.trim(),
-                                                    pluginInfo.language[newSourceLanguage],
-                                                    pluginInfo.language[newTargetLanguage],
+                                                    LanguageEnum[newSourceLanguage],
+                                                    LanguageEnum[newTargetLanguage],
                                                     {
                                                         config: instanceConfig,
-                                                        detect: detectLanguage,
+                                                        instanceKey: currentTranslateServiceInstanceKey,
+                                                        detect: newSourceLanguage,
                                                         setResult: (v) => {
                                                             if (translateId.current !== id) return;
                                                             setResult(v);
                                                             setHideOnce(false);
                                                         },
-                                                        utils,
                                                     }
-                                                ).then(
+                                                )
+                                                .then(
                                                     (v) => {
                                                         if (translateId.current !== id) return;
                                                         if (v === result) {
@@ -749,107 +790,83 @@ export default function TargetArea(props) {
                                                         setIsLoading(false);
                                                     }
                                                 );
-                                            } else {
-                                                setError('Language not supported');
-                                            }
                                         } else {
-                                            const LanguageEnum =
-                                                builtinServices[getServiceName(currentTranslateServiceInstanceKey)]
-                                                    .Language;
-                                            if (
-                                                newSourceLanguage in LanguageEnum &&
-                                                newTargetLanguage in LanguageEnum
-                                            ) {
-                                                setIsLoading(true);
-                                                setHide(true);
-                                                const instanceConfig =
-                                                    serviceInstanceConfigMap[currentTranslateServiceInstanceKey];
-                                                const setHideOnce = invokeOnce(setHide);
-                                                builtinServices[getServiceName(currentTranslateServiceInstanceKey)]
-                                                    .translate(
-                                                        result.trim(),
-                                                        LanguageEnum[newSourceLanguage],
-                                                        LanguageEnum[newTargetLanguage],
-                                                        {
-                                                            config: instanceConfig,
-                                                            instanceKey: currentTranslateServiceInstanceKey,
-                                                            detect: newSourceLanguage,
-                                                            setResult: (v) => {
-                                                                if (translateId.current !== id) return;
-                                                                setResult(v);
-                                                                setHideOnce(false);
-                                                            },
-                                                        }
-                                                    )
-                                                    .then(
-                                                        (v) => {
-                                                            if (translateId.current !== id) return;
-                                                            if (v === result) {
-                                                                setResult(v + ' ');
-                                                            } else {
-                                                                setResult(v.trim());
-                                                            }
-                                                            setIsLoading(false);
-                                                            if (v !== '') {
-                                                                setHideOnce(false);
-                                                            }
-                                                        },
-                                                        (e) => {
-                                                            if (translateId.current !== id) return;
-                                                            setError(describeTranslateError(e, t));
-                                                            setIsLoading(false);
-                                                        }
-                                                    );
-                                            } else {
-                                                setError('Language not supported');
-                                            }
+                                            setError('Language not supported');
                                         }
-                                    }}
-                                >
-                                    <Replace size={16} />
-                                </Button>
-                            </Tooltip>
-                            {/* error retry button */}
-                            <Tooltip content={t('translate.retry')}>
-                                <Button
-                                    aria-label={t('translate.retry')}
-                                    isIconOnly
-                                    variant='light'
-                                    size='sm'
-                                    className={`${error === '' && 'hidden'}`}
-                                    onPress={() => {
-                                        setError('');
-                                        setResult('');
-                                        translate();
-                                    }}
-                                >
-                                    <RotateCw size={16} />
-                                </Button>
-                            </Tooltip>
-                            {/* available collection service instance */}
-                            {collectionServiceList &&
-                                collectionServiceList.map((collectionServiceInstanceName) => {
-                                    return (
-                                        <Button
-                                            key={collectionServiceInstanceName}
-                                            isIconOnly
-                                            variant='light'
-                                            size='sm'
-                                            onPress={async () => {
-                                                if (
-                                                    getServiceSouceType(collectionServiceInstanceName) ===
-                                                    ServiceSourceType.PLUGIN
-                                                ) {
-                                                    const pluginConfig =
-                                                        serviceInstanceConfigMap[collectionServiceInstanceName];
-                                                    let [func, utils] = await invoke_plugin(
-                                                        'collection',
-                                                        getServiceName(collectionServiceInstanceName)
-                                                    );
-                                                    func(sourceText.trim(), result.toString(), {
-                                                        config: pluginConfig,
-                                                        utils,
-                                                    }).then(
+                                    }
+                                }}
+                            >
+                                <Replace size={16} />
+                            </Button>
+                        </Tooltip>
+                        {/* error retry button */}
+                        <Tooltip content={t('translate.retry')}>
+                            <Button
+                                aria-label={t('translate.retry')}
+                                isIconOnly
+                                variant='light'
+                                size='sm'
+                                className={`${error === '' && 'hidden'}`}
+                                onPress={() => {
+                                    setError('');
+                                    setResult('');
+                                    translate();
+                                }}
+                            >
+                                <RotateCw size={16} />
+                            </Button>
+                        </Tooltip>
+                        {/* available collection service instance */}
+                        {collectionServiceList &&
+                            collectionServiceList.map((collectionServiceInstanceName) => {
+                                const collectionName = getServiceName(collectionServiceInstanceName);
+                                const collectionLabel = getInstanceName(collectionServiceInstanceName, () =>
+                                    whetherPluginService(collectionServiceInstanceName)
+                                        ? pluginList.collection[collectionName].display
+                                        : t(`services.collection.${collectionName}.title`)
+                                );
+                                return (
+                                    <Button
+                                        key={collectionServiceInstanceName}
+                                        aria-label={`${t('config.service.collection')} · ${collectionLabel}`}
+                                        title={collectionLabel}
+                                        isIconOnly
+                                        variant='light'
+                                        size='sm'
+                                        onPress={async () => {
+                                            if (
+                                                getServiceSouceType(collectionServiceInstanceName) ===
+                                                ServiceSourceType.PLUGIN
+                                            ) {
+                                                const pluginConfig =
+                                                    serviceInstanceConfigMap[collectionServiceInstanceName];
+                                                let [func, utils] = await invoke_plugin(
+                                                    'collection',
+                                                    getServiceName(collectionServiceInstanceName)
+                                                );
+                                                func(sourceText.trim(), result.toString(), {
+                                                    config: pluginConfig,
+                                                    utils,
+                                                }).then(
+                                                    (_) => {
+                                                        toast.success(t('translate.add_collection_success'), {
+                                                            style: toastStyle,
+                                                        });
+                                                    },
+                                                    (e) => {
+                                                        toast.error(e.toString(), { style: toastStyle });
+                                                    }
+                                                );
+                                            } else {
+                                                const instanceConfig =
+                                                    serviceInstanceConfigMap[collectionServiceInstanceName];
+                                                builtinCollectionServices[
+                                                    getServiceName(collectionServiceInstanceName)
+                                                ]
+                                                    .collection(sourceText, result, {
+                                                        config: instanceConfig,
+                                                    })
+                                                    .then(
                                                         (_) => {
                                                             toast.success(t('translate.add_collection_success'), {
                                                                 style: toastStyle,
@@ -859,48 +876,29 @@ export default function TargetArea(props) {
                                                             toast.error(e.toString(), { style: toastStyle });
                                                         }
                                                     );
-                                                } else {
-                                                    const instanceConfig =
-                                                        serviceInstanceConfigMap[collectionServiceInstanceName];
-                                                    builtinCollectionServices[
-                                                        getServiceName(collectionServiceInstanceName)
-                                                    ]
-                                                        .collection(sourceText, result, {
-                                                            config: instanceConfig,
-                                                        })
-                                                        .then(
-                                                            (_) => {
-                                                                toast.success(t('translate.add_collection_success'), {
-                                                                    style: toastStyle,
-                                                                });
-                                                            },
-                                                            (e) => {
-                                                                toast.error(e.toString(), { style: toastStyle });
-                                                            }
-                                                        );
-                                                }
-                                            }}
-                                        >
-                                            <img
-                                                src={
-                                                    getServiceSouceType(collectionServiceInstanceName) ===
-                                                    ServiceSourceType.PLUGIN
-                                                        ? pluginList['collection'][
-                                                              getServiceName(collectionServiceInstanceName)
-                                                          ].icon
-                                                        : builtinCollectionServices[
-                                                              getServiceName(collectionServiceInstanceName)
-                                                          ].info.icon
-                                                }
-                                                className='h-[16px] w-[16px]'
-                                            />
-                                        </Button>
-                                    );
-                                })}
-                        </ButtonGroup>
-                    </CardFooter>
-                </div>
-            </animated.div>
+                                            }
+                                        }}
+                                    >
+                                        <img
+                                            src={
+                                                getServiceSouceType(collectionServiceInstanceName) ===
+                                                ServiceSourceType.PLUGIN
+                                                    ? pluginList['collection'][
+                                                          getServiceName(collectionServiceInstanceName)
+                                                      ].icon
+                                                    : builtinCollectionServices[
+                                                          getServiceName(collectionServiceInstanceName)
+                                                      ].info.icon
+                                            }
+                                            className='h-[16px] w-[16px]'
+                                            alt=''
+                                        />
+                                    </Button>
+                                );
+                            })}
+                    </ButtonGroup>
+                </CardFooter>
+            </div>
         </Card>
     );
 }

@@ -1,10 +1,4 @@
-import {
-    Check,
-    History,
-    Image as ImageIcon,
-    Trash2,
-    X,
-} from 'lucide-react';
+import { Check, History, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import './style.css';
 import { listen } from '@tauri-apps/api/event';
 import toast from 'react-hot-toast';
@@ -35,7 +29,10 @@ function DragCaptureButton({ item, onDragError, className, children, ...props })
             {...props}
             {...drag}
         >
-            <CaptureThumb key={item.id} item={item} />
+            <CaptureThumb
+                key={item.id}
+                item={item}
+            />
             {children}
         </button>
     );
@@ -163,7 +160,7 @@ export default function QuickAccess() {
                 }}
             >
                 <header
-                    className='quick-heading snap-glass'
+                    className='quick-heading'
                     data-tauri-drag-region='true'
                 >
                     <span
@@ -192,6 +189,7 @@ export default function QuickAccess() {
                         className='quick-icon'
                         type='button'
                         title={t('annotate.close')}
+                        aria-label={t('annotate.close')}
                         onClick={hide}
                     >
                         <X />
@@ -223,6 +221,7 @@ export default function QuickAccess() {
                                     type='button'
                                     className='quick-delete'
                                     title={t('quick_access.delete')}
+                                    aria-label={t('quick_access.delete')}
                                     onClick={() => remove(item.id)}
                                 >
                                     <Trash2 size={14} />
@@ -232,18 +231,39 @@ export default function QuickAccess() {
                     </div>
                 ) : current ? (
                     <>
-                        <DragCaptureButton
-                            item={current}
-                            onDragError={reportDragError}
-                            className='quick-preview'
-                            title={`${t('quick_access.click_edit')} · ${t('quick_access.drag_label')}`}
-                            aria-label={t('quick_access.click_edit')}
-                            onClick={() => run('edit')}
-                        >
-                            <span className='quick-dimensions'>
-                                {current.width} × {current.height}
-                            </span>
-                        </DragCaptureButton>
+                        <div className='quick-gallery'>
+                            <DragCaptureButton
+                                item={current}
+                                onDragError={reportDragError}
+                                className='quick-preview'
+                                title={`${t('quick_access.click_edit')} · ${t('quick_access.drag_label')}`}
+                                aria-label={t('quick_access.click_edit')}
+                                onClick={() => run('edit')}
+                            >
+                                <span className='quick-dimensions'>
+                                    {current.width} × {current.height}
+                                </span>
+                            </DragCaptureButton>
+                            {items.length > 1 && (
+                                <nav
+                                    className='quick-strip'
+                                    aria-label={t('quick_access.recent')}
+                                >
+                                    {items.slice(0, 6).map((item) => (
+                                        <button
+                                            type='button'
+                                            key={item.id}
+                                            title={describe(item)}
+                                            aria-label={describe(item)}
+                                            aria-pressed={current.id === item.id}
+                                            onClick={() => setCurrent(item)}
+                                        >
+                                            <CaptureThumb item={item} />
+                                        </button>
+                                    ))}
+                                </nav>
+                            )}
+                        </div>
                         <div className='quick-actions snap-glass'>
                             {captureActions.map(([action, key, Icon]) => (
                                 <button
@@ -262,20 +282,6 @@ export default function QuickAccess() {
                                 </button>
                             ))}
                         </div>
-                        <footer className='quick-strip'>
-                            <span>{t('quick_access.recent')}</span>
-                            {items.slice(0, 6).map((item) => (
-                                <button
-                                    type='button'
-                                    key={item.id}
-                                    title={describe(item)}
-                                    aria-pressed={current.id === item.id}
-                                    onClick={() => setCurrent(item)}
-                                >
-                                    <CaptureThumb item={item} />
-                                </button>
-                            ))}
-                        </footer>
                     </>
                 ) : (
                     <div className='quick-empty'>

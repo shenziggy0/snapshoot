@@ -1,5 +1,6 @@
 import { sendNotification } from '@tauri-apps/api/notification';
-import { Copy, X } from 'lucide-react';
+import { type as getOsType } from '@tauri-apps/api/os';
+import { Copy } from 'lucide-react';
 import { appWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/api/dialog';
@@ -18,10 +19,11 @@ import { translateOnce } from '../../utils/translate_once';
 import { loadCaptureImage } from '../../utils/captureImage';
 import { useToastStyle } from '../../hooks';
 import { osType } from '../../utils/env';
-import { useTheme } from 'next-themes';
+import InlineResultPanel from './InlineResultPanel';
 import CaptureToolbar from './Toolbar';
 import RecordControls from './RecordControls';
 import { placeToolbar } from './toolbarPlacement';
+import { observeOverlaySize } from './observeOverlaySize';
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
@@ -88,12 +90,11 @@ function resizeRect(origin, handle, dx, dy, bounds) {
 export default function Screenshot() {
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
-    const { resolvedTheme } = useTheme();
-    const dark = resolvedTheme === 'dark';
     const canvasRef = useRef(null);
     const sampleRef = useRef(null);
     const loupeRef = useRef(null);
     const toolbarRef = useRef(null);
+    const annotationInputRef = useRef(null);
     const imageRef = useRef(null);
     const selectionRef = useRef(null);
     const dragRef = useRef(null);
@@ -111,6 +112,7 @@ export default function Screenshot() {
     const quickJobRef = useRef(0);
     const bootSeqRef = useRef(0);
     const inlineRequestRef = useRef(0);
+    const inlineTriggerRef = useRef(null);
     const finishBusyRef = useRef(false);
     const redactPendingRef = useRef(false);
     const redactRequestRef = useRef(0);
@@ -148,11 +150,11 @@ export default function Screenshot() {
     const [fontSize, setFontSize] = useState(24);
     const [textDraft, setTextDraft] = useState(null);
     const [loadError, setLoadError] = useState('');
-    const [inlineTranslation, setInlineTranslation] = useState(null);
+    const [inlineResult, setInlineResult] = useState(null);
+    const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
     const [redactPending, setRedactPending] = useState(false);
     const [redactPreview, setRedactPreview] = useState(null);
     const [redactCopying, setRedactCopying] = useState(false);
-    const [cursor, setCursor] = useState({ x: 0, y: 0 });
     const [loupe, setLoupe] = useState(null);
     const [toolbarSize, setToolbarSize] = useState({ w: 566, h: 72 });
 
@@ -194,7 +196,20 @@ export default function Screenshot() {
         }
     }, []);
 
+    const dismissInlineResult = (restoreFocus = false) => {
+        const request = ++inlineRequestRef.current;
+        const trigger = inlineTriggerRef.current;
+        inlineTriggerRef.current = null;
+        setInlineResult(null);
+        if (restoreFocus && trigger) {
+            requestAnimationFrame(() => {
+                if (request === inlineRequestRef.current && trigger.isConnected) trigger.focus({ preventScroll: true });
+            });
+        }
+    };
+
     const publish = (nextShapes, nextRedo) => {
+        dismissInlineResult();
         shapesRef.current = nextShapes;
         redoRef.current = nextRedo;
         setShapes(nextShapes);
@@ -220,7 +235,7 @@ export default function Screenshot() {
         setRedactPreview(items);
     };
 
-    const paint = () => {
+    const paint = (includeDraft = true) => {
         const canvas = canvasRef.current;
         const current = imageRef.current;
         if (!canvas || !current) {
@@ -235,14 +250,14 @@ export default function Screenshot() {
         for (const shape of redactPreviewRef.current || []) {
             if (shape.enabled) drawShape(ctx, shape, false);
         }
-        if (draft) {
-            drawShape(ctx, draft, true);
+        if (includeDraft && draftRef.current) {
+            drawShape(ctx, draftRef.current, true);
         }
     };
 
     useEffect(() => {
         paint();
-    });
+    }, [image, shapes, draft, redactPreview]);
 
     async function revealRequest(requestId, live, imageLoaded = false) {
         try {
@@ -272,8 +287,8 @@ export default function Screenshot() {
         const live = () => sequence === bootSeqRef.current;
         let requestId = 0;
         setLoadError('');
-        setInlineTranslation(null);
-        inlineRequestRef.current += 1;
+        dismissInlineResult();
+        setTextDraft(null);
         finishBusyRef.current = false;
         redactRequestRef.current += 1;
         redactPendingRef.current = false;
@@ -380,6 +395,8 @@ export default function Screenshot() {
 
     useEffect(() => {
         const fitPrefill = () => {
+            setViewport({ w: window.innerWidth, h: window.innerHeight });
+            dismissInlineResult();
             const current = imageRef.current;
             if (!current || !prefilledRef.current) return;
             const { layout: fitted } = placeImage(current, intentRef.current);
@@ -413,6 +430,7 @@ export default function Screenshot() {
         return () => {
             cancel = true;
             bootSeqRef.current += 1;
+            inlineRequestRef.current += 1;
             unlisten();
         };
     }, []);
@@ -454,7 +472,6 @@ export default function Screenshot() {
         if (left + box > window.innerWidth) left = clientX - box - 16;
         if (top + box + 36 > window.innerHeight) top = clientY - box - 40;
         setLoupe({ left, top, hex, x: ix, y: iy, sx: point.x, sy: point.y });
-        setCursor({ x: clientX, y: clientY });
     };
 
     useLayoutEffect(() => {
@@ -538,6 +555,11 @@ export default function Screenshot() {
             }
             const dx = event.clientX - drag.x;
             const dy = event.clientY - drag.y;
+            if (drag.kind === 'replace') {
+                if (Math.hypot(dx, dy) < 4) return;
+                drag.kind = 'new';
+                prefilledRef.current = null;
+            }
             if (drag.kind === 'new') {
                 const next = normalize({
                     x: drag.origin.x,
@@ -662,8 +684,8 @@ export default function Screenshot() {
         if (!canvas || !region) {
             return '';
         }
-        // 导出前绘制最新标注，避免异步打码刚完成时复制上一帧原图。
-        paint();
+        // 各种交付和识别都使用同一帧已提交的标注。
+        paint(false);
         const out = document.createElement('canvas');
         out.width = region.width;
         out.height = region.height;
@@ -728,9 +750,10 @@ export default function Screenshot() {
     }, [recordActive]);
 
     const startScreenRecord = async () => {
-        if (!recordSupported || recordBusyRef.current || longCaptureRef.current || recordRef.current) return;
+        if (!recordSupported || recordBusyRef.current || longCaptureRef.current || longCaptureBusyRef.current || recordRef.current) return;
         const region = selectionImageRect(selectionRef.current);
         if (!region) return;
+        dismissInlineResult();
         recordBusyRef.current = true;
         recordRef.current = true;
         dragRef.current = null;
@@ -784,6 +807,7 @@ export default function Screenshot() {
             toast.error('no selection', { style: toastStyle });
             return;
         }
+        dismissInlineResult();
         const sequence = bootSeqRef.current;
         longCaptureBusyRef.current = true;
         setLongCaptureBusy(true);
@@ -796,7 +820,6 @@ export default function Screenshot() {
             // Re-assert focus so macOS keeps routing wheel events to this
             // overlay instead of the application underneath it.
             void appWindow.setFocus().catch(console.error);
-            toast.success(t('long_screenshot.scroll_hint'), { style: toastStyle });
         } catch (error) {
             if (sequence === bootSeqRef.current) showLongCaptureError(error);
         } finally {
@@ -863,8 +886,7 @@ export default function Screenshot() {
     };
 
     const closeCapture = () => {
-        inlineRequestRef.current += 1;
-        setInlineTranslation(null);
+        dismissInlineResult();
         return invoke('hide_screenshot_window');
     };
 
@@ -881,14 +903,14 @@ export default function Screenshot() {
         const pixels = selectionImageRect(chosen);
         const display = displayRef.current;
         const historyRegion = display && pixels ? { display, pixels } : null;
+        annotationInputRef.current?.blur();
         const data = exportBase64(chosen);
         if (!data) {
             return;
         }
         const capture = bootSeqRef.current;
         finishBusyRef.current = true;
-        inlineRequestRef.current += 1;
-        setInlineTranslation(null);
+        dismissInlineResult();
         try {
             if (action === 'copy') {
                 await invoke('copy_png_base64', { data });
@@ -909,28 +931,29 @@ export default function Screenshot() {
             } else if (action === 'pin') {
                 await invoke('pin_png_base64', { data });
                 if (!(await recordHistory(data, 'pin', historyRegion))) return;
-            } else if (action === 'card_text') {
-                const anchor = display && pixels ? {
-                    x: display.x + pixels.x + pixels.width,
-                    y: display.y + pixels.y,
-                } : null;
-                await invoke('pin_png_base64', { data, startWithText: true, anchor });
             } else if (action === 'quick_ocr') {
                 const job = ++quickJobRef.current;
                 const generation = await invoke('finish_quick_ocr_selection', { requestId: captureIdRef.current });
                 if (generation === null) return;
+                let message;
                 try {
                     const text = await recognizeOnce(data);
                     if (job !== quickJobRef.current || capture !== bootSeqRef.current) return;
                     if (!text) {
-                        await sendNotification({ title: t('capture_card.quick_ocr'), body: t('capture_card.empty') });
-                    } else if (await invoke('copy_quick_ocr', { generation, text })) {
-                        await sendNotification({ title: t('capture_card.quick_ocr'), body: t('capture_card.copied') });
+                        message = t('capture_card.empty');
+                    } else {
+                        if (!(await invoke('copy_quick_ocr', { generation, text }))) return;
+                        message = t('capture_card.copied');
                     }
                 } catch (error) {
-                    if (job === quickJobRef.current && capture === bootSeqRef.current) {
-                        await sendNotification({ title: t('capture_card.quick_ocr'), body: t(error.message || String(error)) });
-                    }
+                    message = t(error?.message || String(error));
+                }
+                const feedbackOs = osType || (await getOsType());
+                if (job !== quickJobRef.current || capture !== bootSeqRef.current) return;
+                if (feedbackOs === 'Darwin') {
+                    await invoke('show_quick_ocr_feedback', { generation, message });
+                } else {
+                    sendNotification({ title: t('capture_card.quick_ocr'), body: message });
                 }
                 return;
             } else if (action === 'ocr') {
@@ -946,52 +969,49 @@ export default function Screenshot() {
         }
     };
 
-    const runInlineTranslate = async () => {
+    const runInline = async (mode, trigger) => {
         const current = selectionRef.current;
-        if (!current || redactPendingRef.current) {
-            return;
-        }
+        if (!current || dragRef.current || redactPendingRef.current || redactPreviewRef.current ||
+            longCaptureBusyRef.current || longCaptureRef.current || recordRef.current || finishBusyRef.current) return;
+        // WebKit may leave focus in the annotation input after a toolbar click.
+        // Commit its text before taking the OCR image or starting the request.
+        annotationInputRef.current?.blur();
+        if (trigger) inlineTriggerRef.current = trigger;
         const request = ++inlineRequestRef.current;
-        setInlineTranslation({ selection: { ...current }, loading: true, original: '', translated: '', error: '' });
+        const publishResult = (fields) => {
+            if (request === inlineRequestRef.current) setInlineResult({ request, mode, ...fields });
+        };
+        publishResult({ status: 'loading' });
         try {
             const data = exportBase64(current);
-            const layout = await invoke('system_ocr_layout', { data });
-            if (request !== inlineRequestRef.current) return;
-            const original = (layout.lines || [])
-                .map((line) => line.text)
-                .join('\n')
-                .trim();
-            const barcodeText = (layout.barcodes || [])
-                .map((barcode) => barcode.text)
-                .join('\n')
-                .trim();
-            if (!original && barcodeText) {
-                setInlineTranslation({
-                    selection: { ...current },
-                    loading: false,
-                    original: barcodeText,
-                    translated: barcodeText,
-                    error: '',
-                });
+            if (!data) throw new Error('annotate.empty');
+            if (mode === 'ocr') {
+                const text = await recognizeOnce(data);
+                publishResult({ status: text ? 'ready' : 'empty', text });
                 return;
             }
+            const layout = await invoke('system_ocr_layout', { data });
+            if (request !== inlineRequestRef.current) return;
+            const original = (layout.lines || []).map((line) => line.text).join('\n').trim();
             if (!original) {
-                throw new Error(t('annotate.empty'));
+                const text = (layout.barcodes || []).map((barcode) => barcode.text).join('\n').trim();
+                publishResult({ status: text ? 'ready' : 'empty', text });
+                return;
             }
-            const translated = await translateOnce(original);
-            if (request !== inlineRequestRef.current) return;
-            setInlineTranslation({
-                selection: { ...current },
-                loading: false,
-                original,
-                translated,
-                error: '',
-            });
+            const text = await translateOnce(original);
+            publishResult({ status: 'ready', original, text });
         } catch (error) {
-            if (request !== inlineRequestRef.current) return;
-            setInlineTranslation(null);
-            const message = error instanceof Error ? error.message : String(error);
-            toast.error(t(message, { defaultValue: message }), { style: toastStyle });
+            publishResult({ status: 'error', error: error?.message || String(error) });
+        }
+    };
+
+    const copyInlineText = async () => {
+        const { request, text } = inlineResult;
+        try {
+            await writeText(text);
+            if (request === inlineRequestRef.current) toast.success(t('capture_card.copied'), { style: toastStyle });
+        } catch (error) {
+            if (request === inlineRequestRef.current) toast.error(String(error), { style: toastStyle });
         }
     };
 
@@ -1013,13 +1033,13 @@ export default function Screenshot() {
     const redactSensitive = async () => {
         const current = selectionRef.current;
         const region = selectionImageRect(current);
-        if (!region || redactPendingRef.current || redactPreviewRef.current) {
+        if (!region || longCaptureBusyRef.current || redactPendingRef.current || redactPreviewRef.current) {
             return;
         }
+        annotationInputRef.current?.blur();
         const request = ++redactRequestRef.current;
         prefilledRef.current = null;
-        inlineRequestRef.current += 1;
-        setInlineTranslation(null);
+        dismissInlineResult();
         redactPendingRef.current = true;
         setRedactPending(true);
         updateRedactPreview([]);
@@ -1091,6 +1111,15 @@ export default function Screenshot() {
 
     useEffect(() => {
         const onKey = async (event) => {
+            if (event.isComposing || event.keyCode === 229) return;
+            if (inlineResult && event.key === 'Escape') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                dismissInlineResult(true);
+                return;
+            }
+            if (event.target.closest?.('[data-inline-result], input, textarea')) return;
+            if (event.key === 'Enter' && event.target.closest?.('button')) return;
             if (recordRef.current) {
                 if (event.key === 'Escape' || event.key === 'Enter' || event.key.startsWith('Arrow')) {
                     event.preventDefault();
@@ -1099,13 +1128,19 @@ export default function Screenshot() {
                 }
                 return;
             }
+            if (longCaptureRef.current || longCaptureBusyRef.current) {
+                if (event.key === 'Escape' || event.key === 'Enter') {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    if (event.key === 'Escape') await cancelLongCapture();
+                    else if (longCaptureRef.current) await finishLongCapture();
+                }
+                return;
+            }
             if (intentRef.current === 'record' && event.key === 'Enter' && selectionRef.current) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 await startScreenRecord();
-                return;
-            }
-            if (document.activeElement?.tagName === 'INPUT') {
                 return;
             }
             if (redactPreviewRef.current) {
@@ -1124,11 +1159,7 @@ export default function Screenshot() {
             } else if (event.key === 'Escape') {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                if (longCaptureRef.current || longCaptureBusyRef.current) {
-                    await cancelLongCapture();
-                } else {
-                    await closeCapture();
-                }
+                await closeCapture();
             } else if (event.key.toLowerCase() === 'c' && loupe && !event.metaKey && !event.ctrlKey) {
                 event.preventDefault();
                 await writeText(loupe.hex);
@@ -1143,6 +1174,7 @@ export default function Screenshot() {
                 }
             } else if (event.key.startsWith('Arrow') && selectionRef.current) {
                 event.preventDefault();
+                dismissInlineResult();
                 prefilledRef.current = null;
                 const step = event.shiftKey ? 10 : 1;
                 const delta = {
@@ -1180,23 +1212,26 @@ export default function Screenshot() {
     };
 
     const onBackgroundDown = (event) => {
-        if (event.button !== 0 || selectionRef.current) {
-            return;
-        }
+        if (event.button !== 0 || longCaptureBusyRef.current || finishBusyRef.current) return;
         event.preventDefault();
+        annotationInputRef.current?.blur();
+        dismissInlineResult();
+        const replacing = Boolean(selectionRef.current);
         dragRef.current = {
-            kind: 'new',
+            kind: replacing ? 'replace' : 'new',
             x: event.clientX,
             y: event.clientY,
             origin: { x: event.clientX, y: event.clientY },
         };
-        setSelection({ x: event.clientX, y: event.clientY, w: 0, h: 0 });
+        if (!replacing) setSelection({ x: event.clientX, y: event.clientY, w: 0, h: 0 });
     };
 
     const startDraw = (event) => {
-        if (event.button !== 0 || redactPendingRef.current || redactCopyingRef.current) {
+        if (event.button !== 0 || longCaptureBusyRef.current || finishBusyRef.current || redactPendingRef.current || redactCopyingRef.current) {
             return;
         }
+        annotationInputRef.current?.blur();
+        dismissInlineResult();
         prefilledRef.current = null;
         event.stopPropagation();
         const active = redactPreviewRef.current ? 'mosaic' : toolRef.current;
@@ -1329,17 +1364,14 @@ export default function Screenshot() {
             const h = toolbar.offsetHeight;
             setToolbarSize((current) => (current.w === w && current.h === h ? current : { w, h }));
         };
-        measure();
-        const observer = new ResizeObserver(measure);
-        observer.observe(toolbar);
-        return () => observer.disconnect();
+        return observeOverlaySize([toolbar], measure);
     }, [editing]);
 
     const toolbarPosition = selection
         ? placeToolbar({
               selection,
-              size: { w: toolbarSize.w, h: Math.max(toolbarSize.h, 72) },
-              viewport: { w: window.innerWidth, h: window.innerHeight },
+              size: toolbarSize,
+              viewport,
           })
         : undefined;
 
@@ -1381,8 +1413,8 @@ export default function Screenshot() {
         };
     }, [longCaptureActive, longCaptureFrozen, longCaptureBusy]);
 
-    useEffect(() => {
-        if ((!longCaptureActive || longCaptureFrozen || longCaptureBusy) && !recordActive) {
+    useLayoutEffect(() => {
+        if ((!longCaptureActive || longCaptureFrozen) && !recordActive) {
             return undefined;
         }
         let alive = true;
@@ -1407,7 +1439,7 @@ export default function Screenshot() {
             clearInterval(timer);
             window.removeEventListener('resize', publish);
         };
-    }, [longCaptureActive, longCaptureFrozen, longCaptureBusy, recordActive]);
+    }, [longCaptureActive, longCaptureFrozen, recordActive, toolbarPosition?.left, toolbarPosition?.top, toolbarSize]);
 
     useEffect(() => {
         let active = true;
@@ -1451,7 +1483,9 @@ export default function Screenshot() {
     return (
         <div
             className='snap-capture fixed inset-0 overflow-hidden bg-transparent text-white'
-            onMouseDown={(event) => event.preventDefault()}
+            onMouseDown={(event) => {
+                if (!event.target.closest('button, input, textarea, summary')) event.preventDefault();
+            }}
             onWheel={onRootWheel}
         >
             <Toaster />
@@ -1507,7 +1541,7 @@ export default function Screenshot() {
                     }}
                 />
             )}
-            {!selection && (
+            {(!selection || (editing && intentRef.current !== 'edit' && !recordActive && !longCaptureActive && !redactPreview)) && (
                 <div
                     className='absolute inset-0 z-10 cursor-crosshair'
                     onMouseDown={onBackgroundDown}
@@ -1536,6 +1570,9 @@ export default function Screenshot() {
                             style={handleStyle(handle, { x: 0, y: 0, w: selection.w, h: selection.h })}
                             onMouseDown={(event) => {
                                 event.stopPropagation();
+                                if (longCaptureBusyRef.current || finishBusyRef.current) return;
+                                annotationInputRef.current?.blur();
+                                dismissInlineResult();
                                 prefilledRef.current = null;
                                 dragRef.current = {
                                     kind: 'resize',
@@ -1571,6 +1608,7 @@ export default function Screenshot() {
                     ))}
                     {!redactPreview && textDraft && (
                         <input
+                            ref={annotationInputRef}
                             autoFocus
                             value={textDraft.value}
                             className='absolute z-50 min-w-[4rem] border border-white/80 bg-black/40 px-1 text-white outline-none'
@@ -1582,29 +1620,28 @@ export default function Screenshot() {
                             }}
                             onChange={(event) => setTextDraft({ ...textDraft, value: event.target.value })}
                             onMouseDown={(event) => event.stopPropagation()}
+                            onBlur={(event) => {
+                                const value = event.currentTarget.value.trim();
+                                const canvas = canvasRef.current;
+                                if (value && canvas) {
+                                    const scale = canvas.width / (canvas.getBoundingClientRect().width || canvas.width);
+                                    commitShape({
+                                        type: 'text', x: textDraft.x, y: textDraft.y, text: value,
+                                        color, fontSize: fontSize * scale, strokeWidth,
+                                    });
+                                }
+                                setTextDraft(null);
+                            }}
                             onKeyDown={(event) => {
                                 event.stopPropagation();
+                                if (event.nativeEvent.isComposing) return;
                                 if (event.key === 'Enter') {
                                     event.preventDefault();
-                                    const value = event.target.value.trim();
-                                    if (value) {
-                                        const canvas = canvasRef.current;
-                                        const bounds = canvas.getBoundingClientRect();
-                                        const scale = bounds.width ? canvas.width / bounds.width : 1;
-                                        commitShape({
-                                            type: 'text',
-                                            x: textDraft.x,
-                                            y: textDraft.y,
-                                            text: value,
-                                            color,
-                                            fontSize: fontSize * scale,
-                                            strokeWidth,
-                                        });
-                                    }
-                                    setTextDraft(null);
+                                    event.currentTarget.blur();
                                 } else if (event.key === 'Escape') {
                                     event.preventDefault();
-                                    setTextDraft(null);
+                                    event.currentTarget.value = '';
+                                    event.currentTarget.blur();
                                 }
                             }}
                         />
@@ -1658,9 +1695,10 @@ export default function Screenshot() {
                             canRedo={redoCount > 0}
                             onUndo={undo}
                             onRedo={redo}
-                            onCardText={() => finish('card_text')}
-                            onInlineTranslate={osType === 'Darwin' ? runInlineTranslate : undefined}
-                            inlineTranslatePending={Boolean(inlineTranslation?.loading)}
+                            onInlineOcr={(event) => runInline('ocr', event.currentTarget)}
+                            onInlineTranslate={osType === 'Darwin' ? (event) => runInline('translate', event.currentTarget) : undefined}
+                            inlineMode={inlineResult?.mode}
+                            inlinePending={inlineResult?.status === 'loading'}
                             onRedact={osType === 'Darwin' ? redactSensitive : undefined}
                             redactPending={redactPending}
                             onLongScreenshot={intentRef.current === 'edit' ? undefined : startLongScreenshot}
@@ -1669,6 +1707,8 @@ export default function Screenshot() {
                                 recordSupported && intentRef.current !== 'edit' ? startScreenRecord : undefined
                             }
                             longCaptureActive={longCaptureActive}
+                            longCaptureMessage={t(longCaptureFrozen ? 'long_screenshot.copy_retry' :
+                                longCaptureStatus?.message || 'long_screenshot.scroll_hint')}
                             copyBusy={longCaptureBusy}
                             onPin={() => finish('pin')}
                             onSave={() => finish('save')}
@@ -1682,81 +1722,17 @@ export default function Screenshot() {
                     )}
                 </div>
             )}
-            {inlineTranslation && (
-                <div
-                    className='capture-translation snap-glass absolute z-[60] max-h-[260px] overflow-hidden'
-                    style={{
-                        left: clamp(inlineTranslation.selection.x, 8, window.innerWidth - 368),
-                        top: clamp(
-                            inlineTranslation.selection.y + inlineTranslation.selection.h + 8,
-                            8,
-                            window.innerHeight - 268
-                        ),
-                        width: 360,
-                    }}
-                    onMouseDown={(event) => event.stopPropagation()}
-                >
-                    <div
-                        className={`flex h-8 items-center justify-between border-b px-3 text-[12px] font-medium ${
-                            dark ? 'border-white/10' : 'border-black/[0.06]'
-                        }`}
-                    >
-                        <span>{t('annotate.translate_overlay')}</span>
-                        <div className='flex items-center gap-1'>
-                            <button
-                                type='button'
-                                title={t('annotate.copy')}
-                                disabled={inlineTranslation.loading}
-                                onClick={async () => {
-                                    await writeText(inlineTranslation.translated);
-                                    toast.success(t('annotate.copied'), { style: toastStyle });
-                                }}
-                                className='flex h-6 w-6 items-center justify-center rounded hover:bg-black/10 disabled:opacity-30'
-                            >
-                                <Copy size={14} />
-                            </button>
-                            <button
-                                type='button'
-                                title={t('annotate.close')}
-                                onClick={() => {
-                                    inlineRequestRef.current += 1;
-                                    setInlineTranslation(null);
-                                }}
-                                className='flex h-6 w-6 items-center justify-center rounded hover:bg-black/10'
-                            >
-                                <X size={14} />
-                            </button>
-                        </div>
-                    </div>
-                    <div className='max-h-[220px] overflow-y-auto px-3 py-2.5'>
-                        {inlineTranslation.loading ? (
-                            <div className={`text-[12px] ${dark ? 'text-white/60' : 'text-neutral-500'}`}>
-                                {t('annotate.translating')}
-                            </div>
-                        ) : (
-                            <>
-                                <p className='whitespace-pre-wrap text-[13px] leading-5'>
-                                    {inlineTranslation.translated}
-                                </p>
-                                <details className={`mt-2 text-[11px] ${dark ? 'text-white/55' : 'text-neutral-500'}`}>
-                                    <summary className='cursor-pointer select-none'>
-                                        {t('annotate.original_text')}
-                                    </summary>
-                                    <p className='mt-1.5 whitespace-pre-wrap leading-4'>{inlineTranslation.original}</p>
-                                </details>
-                            </>
-                        )}
-                    </div>
-                </div>
-            )}
-            {longCaptureActive && (
-                <div className='pointer-events-none absolute inset-x-0 bottom-6 z-50 flex justify-center'>
-                    <div className='capture-hint text-[12px]'>
-                        {longCaptureFrozen
-                            ? t('long_screenshot.copy_retry')
-                            : t(longCaptureStatus?.message || 'long_screenshot.scroll_hint')}
-                    </div>
-                </div>
+            {inlineResult && selection && toolbarPosition && (
+                <InlineResultPanel
+                    result={inlineResult}
+                    selection={selection}
+                    viewport={viewport}
+                    toolbar={{ x: toolbarPosition.left, y: toolbarPosition.top, ...toolbarSize }}
+                    onEdit={(text) => setInlineResult((result) => result && { ...result, text })}
+                    onCopy={copyInlineText}
+                    onClose={() => dismissInlineResult(true)}
+                    onRetry={() => runInline(inlineResult.mode)}
+                />
             )}
             {loupe && !selection && (
                 <div

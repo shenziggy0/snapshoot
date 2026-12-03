@@ -1,6 +1,5 @@
-import { ChevronRight, Eye, EyeOff, History, Keyboard, MousePointer2, Scan, Video } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import AppearancePicker from './AppearancePicker';
-import { Link } from 'react-router-dom';
 import { enable, isEnabled, disable } from 'tauri-plugin-autostart-api';
 import { DropdownTrigger } from '@nextui-org/react';
 import React, { useState, useEffect, useRef } from 'react';
@@ -25,8 +24,6 @@ import { LanguageFlag } from '../../../../utils/language';
 import { useToastStyle } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
 
-const MAC_KEYS = { Command: '⌘', Control: '⌃', Ctrl: '⌃', Shift: '⇧', Alt: '⌥' };
-
 let timer = null;
 
 export default function General() {
@@ -35,9 +32,6 @@ export default function General() {
     const [checkUpdate, setCheckUpdate] = useConfig('check_update', true);
     const [quickAccess, setQuickAccess] = useConfig('quick_access_enabled', true);
     const [serverPort, setServerPort] = useConfig('server_port', 60828);
-    const [captureShortcut] = useConfig('hotkey_screenshot_annotate', osType === 'Darwin' ? 'Command+Shift+A' : 'F1');
-    const [captureError, setCaptureError] = useState('');
-    const [startingCapture, setStartingCapture] = useState(false);
     const [showToken, setShowToken] = useState(false);
     const [serverToken] = useConfig('server_token', '');
     const [appLanguage, setAppLanguage] = useConfig('app_language', 'en');
@@ -93,54 +87,6 @@ export default function General() {
     return (
         <>
             <Toaster />
-            <section className='capture-launcher' aria-labelledby='capture-title'>
-                <div className='launcher-body'>
-                    <div className='launcher-command'>
-                        <h2 id='capture-title'>{t('config.hotkey.screenshot_annotate')}</h2>
-                        <Link to='/hotkey' className='launcher-shortcut' title={t('capture.change_shortcut')} aria-label={t('capture.change_shortcut')}>
-                            <Keyboard size={15} />
-                            <span className='settings-keycaps'>
-                                {captureShortcut
-                                    ? captureShortcut.split('+').map((key, index) => (
-                                        <kbd key={index}>{osType === 'Darwin' ? MAC_KEYS[key] || key : key}</kbd>
-                                    ))
-                                    : t('config.shell.unassigned')}
-                            </span>
-                            <ChevronRight size={12} />
-                        </Link>
-                        <button type='button' className='launcher-start' disabled={startingCapture} onClick={async () => {
-                            setStartingCapture(true);
-                            setCaptureError('');
-                            try {
-                                await invoke('start_capture', { mode: 'annotate' });
-                            } catch (error) {
-                                setCaptureError(String(error));
-                            } finally {
-                                setStartingCapture(false);
-                            }
-                        }}>
-                            <Scan size={16} />{t('capture.start')}
-                        </button>
-                    </div>
-                    <div className='launcher-preview' aria-hidden='true'>
-                        <span className='launcher-selection'><i /><i /><i /><i /><MousePointer2 /></span>
-                    </div>
-                </div>
-                <div className='launcher-links'>
-                    <Link to='/record'><Video />{t('config.record.label')}<ChevronRight /></Link>
-                    <Link to='/recent'><History />{t('config.recent.label')}<ChevronRight /></Link>
-                </div>
-            </section>
-            {captureError && (
-                <div role='alert' className='mt-2 flex flex-wrap items-center gap-2 text-sm text-danger'>
-                    {t(captureError)}
-                    {captureError === 'screen_record.permission_denied' && osType === 'Darwin' && (
-                        <Button size='sm' variant='flat' onPress={() => invoke('open_capture_privacy_settings', { source: 'screen' })}>
-                            {t('capture.open_settings')}
-                        </Button>
-                    )}
-                </div>
-            )}
             {appTheme !== null && (
                 <AppearancePicker
                     value={pendingTheme ?? appTheme}
@@ -493,7 +439,7 @@ export default function General() {
                             </Dropdown>
                         )}
                     </div>
-                    <div className={`config-item ${osType === 'Darwin' && 'hidden'}`}>
+                    <div className='config-item'>
                         <h3>{t('config.general.transparent')}</h3>
                         {transparent !== null && (
                             <Switch

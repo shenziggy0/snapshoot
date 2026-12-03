@@ -1,5 +1,5 @@
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@nextui-org/react';
-import { Table, TableHeader, TableColumn, TableBody, TableRow, TableCell } from '@nextui-org/react';
+import { ChevronRight, Languages } from 'lucide-react';
 import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/api/fs';
 import { Textarea, Button, ButtonGroup } from '@nextui-org/react';
 import { appConfigDir, join } from '@tauri-apps/api/path';
@@ -14,19 +14,15 @@ import * as builtinCollectionServices from '../../../../services/collection';
 import { invoke_plugin } from '../../../../utils/invoke_plugin';
 import * as builtinServices from '../../../../services/translate';
 import { useConfig, useToastStyle } from '../../../../hooks';
-import { LanguageFlag } from '../../../../utils/language';
 import { store } from '../../../../utils/store';
-import { osType } from '../../../../utils/env';
 import { openHistory } from '../../../../utils/history';
 import {
     ServiceSourceType,
-    ServiceType,
     getServiceName,
     getServiceSouceType,
-    whetherAvailableService,
 } from '../../../../utils/service_instance';
 
-export default function History({ embedded = false }) {
+export default function History({ embedded = false, initialId = null }) {
     const [collectionServiceList] = useConfig('collection_service_list', []);
     const { isOpen, onOpen, onOpenChange } = useDisclosure();
     const [pluginList, setPluginList] = useState(null);
@@ -59,11 +55,20 @@ export default function History({ embedded = false }) {
         setItems(result);
     };
 
-    const getSelectedData = async (id) => {
-        const db = await openHistory();
-        let result = await db.select('SELECT * FROM history WHERE id=$1', [id]);
-        setSelectItem(result[0]);
-    };
+    useEffect(() => {
+        if (!initialId) return;
+        let active = true;
+        openHistory().then((db) => db.select('SELECT * FROM history WHERE id=$1', [initialId]))
+            .then(([item]) => {
+                if (active && item) {
+                    setSelectItem(item);
+                    onOpen();
+                }
+            })
+            .catch((error) => { if (active) reportHistoryError(error); });
+        return () => { active = false; };
+    }, [initialId, onOpen]);
+
     const clearData = async () => {
         try {
             const db = await openHistory();
@@ -86,17 +91,10 @@ export default function History({ embedded = false }) {
         await getData();
     };
 
-    const formatDate = (date) => {
-        function padTo2Digits(num) {
-            return num.toString().padStart(2, '0');
-        }
-        const year = date.getFullYear().toString().slice(2, 4);
-        const month = padTo2Digits(date.getMonth() + 1);
-        const day = padTo2Digits(date.getDate());
-        const hour = padTo2Digits(date.getHours());
-        const minute = padTo2Digits(date.getMinutes());
-        const second = padTo2Digits(date.getSeconds());
-        return `${year}/${month}/${day} ${hour}:${minute}:${second}`;
+    const serviceIcon = (instance) => {
+        const name = getServiceName(instance);
+        return getServiceSouceType(instance) === ServiceSourceType.PLUGIN
+            ? pluginList.translate[name]?.icon : builtinServices[name]?.info.icon;
     };
     const loadPluginList = async () => {
         const serviceTypeList = ['translate', 'collection'];
@@ -129,114 +127,39 @@ export default function History({ embedded = false }) {
         pluginList !== null && (
             <>
                 {!embedded && <Toaster />}
-                <Table
-                    fullWidth
-                    hideHeader
-                    selectionMode='single'
-                    selectionBehavior='toggle'
-                    aria-label='History Table'
-                    classNames={{
-                        base: `${
-                            embedded ? 'max-h-[50vh]' : osType === 'Linux' ? 'h-[calc(100vh-130px)]' : 'h-[calc(100vh-100px)]'
-                        } overflow-y-auto`,
-                        td: 'px-0',
-                    }}
-                    onRowAction={async (id) => {
-                        try {
-                            await getSelectedData(id);
-                            onOpen();
-                        } catch (error) {
-                            reportHistoryError(error);
-                        }
-                    }}
-                >
-                    <TableHeader>
-                        <TableColumn key='service' />
-                        <TableColumn key='text' />
-                        <TableColumn key='source' />
-                        <TableColumn key='target' />
-                        <TableColumn key='result' />
-                        <TableColumn key='timestamp' />
-                    </TableHeader>
-                    <TableBody
-                        emptyContent={'No History to display.'}
-                        items={items}
-                    >
-                        {(item) =>
-                            whetherAvailableService(item.service, {
-                                [ServiceSourceType.BUILDIN]: builtinServices,
-                                [ServiceSourceType.PLUGIN]: pluginList[ServiceType.TRANSLATE],
-                            }) && (
-                                <TableRow key={item.id}>
-                                    <TableCell>
-                                        {getServiceSouceType(item.service) === ServiceSourceType.PLUGIN ? (
-                                            <img
-                                                src={pluginList['translate'][getServiceName(item.service)].icon}
-                                                className='h-[18px] w-[18px] my-auto mr-[8px]'
-                                                draggable={false}
-                                            />
-                                        ) : (
-                                            <img
-                                                src={`${builtinServices[getServiceName(item.service)].info.icon}`}
-                                                className='h-[18px] w-[18px] my-auto mr-[8px]'
-                                                draggable={false}
-                                            />
-                                        )}
-                                    </TableCell>
-                                    <TableCell>
-                                        <p
-                                            className={`whitespace-nowrap ${
-                                                osType === 'Linux'
-                                                    ? 'w-[calc((100vw-287px-26px-60px-140px-30px)*0.5)]'
-                                                    : 'w-[calc((100vw-287px-26px-60px-140px)*0.5)]'
-                                            } text-ellipsis overflow-hidden`}
-                                        >
-                                            {item.text}
-                                        </p>
-                                    </TableCell>
-                                    <TableCell>
-                                        <span className={`w-[30px] fi fi-${LanguageFlag[item.source]}`} />
-                                    </TableCell>
-                                    <TableCell>
-                                        <span className={`w-[30px] fi fi-${LanguageFlag[item.target]}`} />
-                                    </TableCell>
-                                    <TableCell>
-                                        <p
-                                            className={`whitespace-nowrap ${
-                                                osType === 'Linux'
-                                                    ? 'w-[calc((100vw-287px-26px-60px-140px-30px)*0.5)]'
-                                                    : 'w-[calc((100vw-287px-26px-60px-140px)*0.5)]'
-                                            } text-ellipsis overflow-hidden`}
-                                        >
-                                            {item.result}
-                                        </p>
-                                    </TableCell>
-                                    <TableCell>
-                                        <p className='text-center whitespace-nowrap w-[140px]'>
-                                            {formatDate(new Date(item.timestamp))}
-                                        </p>
-                                    </TableCell>
-                                </TableRow>
-                            )
-                        }
-                    </TableBody>
-                </Table>
-                <div className='mt-[8px] flex justify-around'>
-                    <Pagination
-                        showControls
-                        isCompact
-                        total={Math.ceil(total / 20)}
-                        page={page}
-                        onChange={setPage}
-                    />
-                    <Button
-                        size='sm'
-                        className='my-auto'
-                        onPress={clearData}
-                    >
-                        {t('common.clear')}
-                    </Button>
-                </div>
+                {items.length ? (
+                    <ul className='translation-history-list' aria-label={t('config.history.label')}>
+                        {items.map((item) => {
+                            const icon = serviceIcon(item.service);
+                            const date = new Date(item.timestamp);
+                            return (
+                                <li key={item.id}>
+                                    <button type='button' className='history-entry' onClick={() => {
+                                        setSelectItem(item);
+                                        onOpen();
+                                    }}>
+                                        <span className='history-service-icon' title={getServiceName(item.service)}>
+                                            {icon ? <img src={icon} alt='' draggable={false} /> : <Languages size={20} />}
+                                        </span>
+                                        <span className='history-entry-text'>
+                                            <strong>{item.text}</strong>
+                                            <span>{item.result}</span>
+                                            <small>{t(`languages.${item.source}`, item.source)} → {t(`languages.${item.target}`, item.target)}</small>
+                                        </span>
+                                        <time>{date.toLocaleDateString()}</time>
+                                        <ChevronRight size={15} />
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : <div className='recent-empty'><Languages /><p>{t('config.home.empty')}</p></div>}
+                {total > 0 && (
+                    <div className='history-pagination'>
+                        <Pagination showControls isCompact total={Math.ceil(total / 20)} page={page} onChange={setPage} />
+                        <Button size='sm' variant='light' onPress={clearData}>{t('common.clear')}</Button>
+                    </div>
+                )}
 
                 <Modal
                     isOpen={isOpen}
@@ -248,33 +171,21 @@ export default function History({ embedded = false }) {
                             selectedItem && (
                                 <>
                                     <ModalHeader>
-                                        <div className='flex justify-start'>
-                                            {getServiceSouceType(selectedItem.service) === ServiceSourceType.PLUGIN ? (
-                                                <img
-                                                    src={
-                                                        pluginList['translate'][getServiceName(selectedItem.service)]
-                                                            .icon
-                                                    }
-                                                    className='h-[24px] w-[24px] my-auto'
-                                                    draggable={false}
-                                                />
-                                            ) : (
-                                                <img
-                                                    src={`${builtinServices[getServiceName(selectedItem.service)].info.icon}`}
-                                                    className='h-[24px] w-[24px] m-auto mr-[8px]'
-                                                    draggable={false}
-                                                />
-                                            )}
-                                        </div>
+                                        <span className='history-modal-title'>
+                                            {serviceIcon(selectedItem.service) && <img src={serviceIcon(selectedItem.service)} alt='' />}
+                                            {getServiceName(selectedItem.service)}
+                                        </span>
                                     </ModalHeader>
                                     <ModalBody>
                                         <Textarea
+                                            label={t('config.translate.source')}
                                             value={selectedItem.text}
                                             onChange={(e) => {
                                                 setSelectItem({ ...selectedItem, text: e.target.value });
                                             }}
                                         />
                                         <Textarea
+                                            label={t('config.translate.target')}
                                             value={selectedItem.result}
                                             onChange={(e) => {
                                                 setSelectItem({ ...selectedItem, result: e.target.value });

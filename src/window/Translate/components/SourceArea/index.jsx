@@ -1,5 +1,5 @@
 import { Copy, Delete, Languages, Volume2, WrapText } from 'lucide-react';
-import { Button, Card, CardBody, CardFooter, ButtonGroup, Chip, Tooltip, Spacer } from '@nextui-org/react';
+import { Button, Card, CardBody, CardFooter, ButtonGroup, Chip, Tooltip } from '@nextui-org/react';
 import { BaseDirectory, readTextFile } from '@tauri-apps/api/fs';
 import React, { useEffect, useRef, useState } from 'react';
 import { writeText } from '@tauri-apps/api/clipboard';
@@ -27,7 +27,6 @@ let timer = null;
 
 export default function SourceArea(props) {
     const { pluginList, serviceInstanceConfigMap } = props;
-    const [appFontSize] = useConfig('app_font_size', 16);
     const [sourceText, setSourceText, syncSourceText] = useSyncAtom(sourceTextAtom);
     const [detectLanguage, setDetectLanguage] = useAtom(detectLanguageAtom);
     const [incrementalTranslate] = useConfig('incremental_translate', false);
@@ -360,17 +359,18 @@ export default function SourceArea(props) {
 
 
     return (
-        <div className={hideSource && windowType !== '[INPUT_TRANSLATE]' && 'hidden'}>
+        <div hidden={Boolean(hideSource && windowType !== '[INPUT_TRANSLATE]')}>
             <Card
                 shadow='none'
-                className='utility-card mt-[1px]'
+                className='utility-card translation-source'
             >
-                <CardBody className='bg-content1 p-[12px] pb-0 max-h-[40vh] overflow-y-auto'>
+                <h2 className='utility-card-heading'>{t('config.translate.source')}</h2>
+                <CardBody className='translation-input'>
                     <textarea
                         autoFocus
                         aria-label={t('config.translate.source')}
                         ref={textAreaRef}
-                        className={`text-[${appFontSize}px] bg-content1 h-full resize-none outline-none`}
+                        className='translation-editor'
                         value={sourceText}
                         onKeyDown={keyDown}
                         onChange={(e) => {
@@ -380,9 +380,9 @@ export default function SourceArea(props) {
                     />
                 </CardBody>
 
-                <CardFooter className='bg-content1 rounded-none rounded-b-[10px] flex justify-between px-[12px] p-[5px]'>
-                    <div className='flex justify-start'>
-                        <ButtonGroup className='mr-[5px]'>
+                <CardFooter className='translation-input-actions'>
+                    <div className='translation-tools'>
+                        <ButtonGroup>
                             <Tooltip content={t('translate.speak')}>
                                 <Button
                                     aria-label={t('translate.speak')}
@@ -446,8 +446,7 @@ export default function SourceArea(props) {
                         {detectLanguage !== '' && (
                             <Chip
                                 size='sm'
-                                color='secondary'
-                                variant='dot'
+                                variant='flat'
                                 className='my-auto'
                             >
                                 {t(`languages.${detectLanguage}`)}
@@ -459,20 +458,21 @@ export default function SourceArea(props) {
                             aria-label={t('translate.translate')}
                             size='sm'
                             color='primary'
-                            variant='light'
-                            isIconOnly
-                            className='text-[14px] font-bold'
+                            variant='solid'
+                            className='utility-primary'
+                            isDisabled={!sourceText.trim()}
                             startContent={<Languages size={16} />}
                             onPress={() => {
                                 detect_language(sourceText).then(() => {
                                     syncSourceText();
                                 });
                             }}
-                        />
+                        >
+                            {t('translate.translate')}
+                        </Button>
                     </Tooltip>
                 </CardFooter>
             </Card>
-            <Spacer y={2} />
         </div>
     );
 }

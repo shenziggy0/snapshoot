@@ -11,8 +11,6 @@ import Collection from './Collection';
 import Tts from './Tts';
 import { ServiceType } from '../../../../utils/service_instance';
 
-let unlisten = null;
-
 export default function Service() {
     const [pluginList, setPluginList] = useState(null);
     const { t } = useTranslation();
@@ -46,12 +44,7 @@ export default function Service() {
 
     useEffect(() => {
         loadPluginList();
-        if (unlisten) {
-            unlisten.then((f) => {
-                f();
-            });
-        }
-        unlisten = listen('reload_plugin_list', loadPluginList);
+        const unlisten = listen('reload_plugin_list', loadPluginList);
         return () => {
             if (unlisten) {
                 unlisten.then((f) => {
@@ -62,7 +55,7 @@ export default function Service() {
     }, []);
     return (
         pluginList !== null && (
-            <Tabs className='flex justify-center max-h-[calc(100%-40px)] overflow-y-auto'>
+            <Tabs aria-label={t('config.service.label')}>
                 <Tab
                     key='translate'
                     title={t(`config.service.translate`)}

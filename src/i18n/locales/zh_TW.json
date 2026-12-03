@@ -62,6 +62,14 @@
             "he": "希伯來語"
         },
         "config": {
+            "home": {
+                "label": "工作台",
+                "capture_title": "截圖與錄影",
+                "view_all": "檢視全部",
+                "empty": "尚無最近項目",
+                "empty_hint": "截圖、錄影和翻譯記錄會顯示在這裡。",
+                "record": "開始錄影"
+            },
             "shell": {
                 "settings": "設定",
                 "workspace": "工作區",
@@ -489,6 +497,11 @@
             "copy_text": "複製",
             "delete_newline": "刪除換行",
             "delete_space": "刪除空格"
+        },
+        "annotate": {
+            "ocr_overlay": "截圖內轉文字",
+            "draw_tools": "標註工具",
+            "copy_text": "複製文字"
         }
     }
 }

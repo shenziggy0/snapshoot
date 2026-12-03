@@ -1,4 +1,4 @@
-import { FolderOpen, Trash2, Video, X } from 'lucide-react';
+import { ClipboardCheck, ClipboardX, Film, FolderOpen, Trash2, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api';
 import { listen } from '@tauri-apps/api/event';
@@ -53,52 +53,33 @@ export default function RecordResult() {
             setBusy(false);
         }
     };
+    const ClipboardStatus = result?.clipboard_copied ? ClipboardCheck : ClipboardX;
     return (
         <div className='record-result' data-platform={osType}>
-            <header data-tauri-drag-region='true'>
-                <h1 className='text-base font-semibold'>{t('screen_record.saved')}</h1>
-                <Button
-                    isIconOnly
-                    size='sm'
-                    variant='light'
-                    aria-label={t('annotate.close')}
-                    onPress={() => appWindow.close()}
-                >
-                    <X size={18} />
+            <header className='utility-bar' data-tauri-drag-region='true'>
+                <h1>{t('screen_record.saved')}</h1>
+                <Button isIconOnly size='sm' variant='light' aria-label={t('annotate.close')} onPress={() => appWindow.close()}>
+                    <X size={16} />
                 </Button>
             </header>
             {result && (
                 <>
-                    <div className='record-result-details'>
-                        <div className='record-result-icon'>
-                            <Video
-                                size={30}
-                                aria-hidden='true'
-                            />
+                    <section className='record-result-details'>
+                        <span className='record-result-icon'><Film size={23} aria-hidden='true' /></span>
+                        <div className='record-file'>
+                            <p className='record-filename' title={result.path}>{result.path.split(/[\\/]/).pop()}</p>
+                            <p>{result.width} × {result.height} · {(result.duration_ms / 1000).toFixed(1)} s</p>
+                            <p>{(result.size_bytes / 1024 / 1024).toFixed(2)} MB · {result.fps} fps</p>
                         </div>
-                        <div className='min-w-0 text-sm'>
-                            <p>
-                                {result.width} × {result.height} · {(result.duration_ms / 1000).toFixed(1)} s
-                            </p>
-                            <p>
-                                {(result.size_bytes / 1024 / 1024).toFixed(2)} MB · {result.fps} fps
-                            </p>
-                            <p
-                                className='truncate text-xs text-default-500'
-                                title={result.path}
-                            >
-                                {result.path.split(/[\\/]/).pop()}
-                            </p>
-                        </div>
-                    </div>
-                    <p className='mb-2 text-xs text-default-500'>
-                        {t(result.clipboard_copied ? 'screen_record.copied' : 'screen_record.clipboard_failed')}
-                    </p>
-                    <div className='flex gap-2'>
+                        <p className='record-clipboard' role='status' data-copied={result.clipboard_copied}>
+                            <ClipboardStatus size={15} aria-hidden='true' />
+                            {t(result.clipboard_copied ? 'screen_record.copied' : 'screen_record.clipboard_failed')}
+                        </p>
+                    </section>
+                    <div className='record-actions'>
                         <Button
                             size='sm'
-                            variant='flat'
-                            color='primary'
+                            className='utility-primary'
                             isDisabled={busy}
                             onPress={() => action('reveal')}
                             startContent={<FolderOpen size="1em" />}
@@ -108,7 +89,7 @@ export default function RecordResult() {
                         <Button
                             size='sm'
                             variant='light'
-                            color='danger'
+                            className='record-delete'
                             isDisabled={busy}
                             onPress={() => action('delete')}
                             startContent={<Trash2 size="1em" />}

@@ -896,6 +896,66 @@ pub fn copy_quick_ocr(generation: u64, text: String) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Show quick OCR feedback in the menu bar without activating the application.
+/// The legacy macOS notification backend can abort if delivery returns nil.
+#[tauri::command]
+pub fn show_quick_ocr_feedback(
+    app_handle: tauri::AppHandle,
+    generation: u64,
+    message: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::time::Duration;
+        static ACTIVE_FEEDBACK: Mutex<u64> = Mutex::new(0);
+
+        let gate = overlay_gate();
+        if gate.current != generation {
+            return Ok(());
+        }
+        let mut active = ACTIVE_FEEDBACK.lock().unwrap_or_else(|err| err.into_inner());
+        let mut characters = message.lines().next().unwrap_or("").chars();
+        let mut label: String = characters.by_ref().take(24).collect();
+        if characters.next().is_some() {
+            label.push('…');
+        }
+        let tray = app_handle.tray_handle();
+        tray.set_title(&label).map_err(|err| {
+            warn!("show quick OCR menu-bar status: {err}");
+            err.to_string()
+        })?;
+        *active = generation;
+        let tip = tray.set_tooltip(&message);
+        drop(active);
+        drop(gate);
+
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(6));
+            let mut active = ACTIVE_FEEDBACK.lock().unwrap_or_else(|err| err.into_inner());
+            if *active != generation {
+                return;
+            }
+            *active = 0;
+            if let Err(err) = tray.set_title("") {
+                warn!("clear quick OCR menu-bar status: {err}");
+            }
+            let normal_tip = format!("Snapshoot {}", app_handle.package_info().version);
+            if let Err(err) = tray.set_tooltip(&normal_tip) {
+                warn!("restore quick OCR menu-bar tooltip: {err}");
+            }
+        });
+        tip.map_err(|err| {
+            warn!("show quick OCR menu-bar tooltip: {err}");
+            err.to_string()
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app_handle, generation, message);
+        Err("Quick OCR menu-bar feedback is available on macOS only".into())
+    }
+}
+
 pub(crate) fn open_edit_overlay(path: &std::path::Path) -> Option<Window> {
     if crate::long_screenshot::is_active() {
         return None;

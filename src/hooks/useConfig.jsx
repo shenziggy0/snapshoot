@@ -7,14 +7,14 @@ import { debounce } from '../utils';
 export const useConfig = (key, defaultValue, options = {}) => {
     const [property, setPropertyState, getProperty] = useGetState(null);
     const { sync = true } = options;
+    const eventName = key.replace(/\./g, '_').replace(/@/g, ':') + '_changed';
 
     // 同步到Store (State -> Store)
     const syncToStore = useCallback(
         debounce((v) => {
             store.set(key, v);
             store.save();
-            let eventKey = key.replaceAll('.', '_').replaceAll('@', ':');
-            emit(`${eventKey}_changed`, v);
+            emit(eventName, v);
         }),
         []
     );
@@ -45,8 +45,7 @@ export const useConfig = (key, defaultValue, options = {}) => {
     // 初始化
     useEffect(() => {
         syncToState(null);
-        const eventKey = key.replaceAll('.', '_').replaceAll('@', ':');
-        const unlisten = listen(`${eventKey}_changed`, (e) => {
+        const unlisten = listen(eventName, (e) => {
             syncToState(e.payload);
         });
         return () => {

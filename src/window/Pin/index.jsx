@@ -1,17 +1,17 @@
-import { writeText } from '@tauri-apps/api/clipboard';
+import { Copy, Download, Languages, Minus, Pencil, Plus, RotateCcw, ScanText, X } from 'lucide-react';
 import { appWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
 import { save } from '@tauri-apps/api/dialog';
 import toast from 'react-hot-toast';
 import Toaster from '../../components/Toaster';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { recognizeOnce } from '../../utils/recognizeOnce';
 import { cardFrame, setCardFrame, useCardDock } from './useCardDock';
 import { fitCard } from './dockGeometry';
 import { useToastStyle } from '../../hooks';
-import { useTheme } from 'next-themes';
+import { DockHint, DockTab, PinnedText } from './PinSurfaces';
 
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -29,15 +29,13 @@ function base64ToObjectUrl(data) {
 export default function Pin() {
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
-    const { resolvedTheme } = useTheme();
-    const dark = resolvedTheme === 'dark';
+    const menuRef = useRef(null);
     const infoRef = useRef(null);
     const zoomRef = useRef(1);
     const [url, setUrl] = useState('');
     const [loadError, setLoadError] = useState('');
     const [opacity, setOpacity] = useState(1);
     const [menu, setMenu] = useState(null);
-    const [hover, setHover] = useState(false);
     const [zoomText, setZoomText] = useState('');
     const zoomTimer = useRef(0);
     const blobUrlRef = useRef('');
@@ -219,52 +217,42 @@ export default function Pin() {
     };
 
     const menuItems = [
-        ['copy', t('pin.copy')],
-        ['save', t('pin.save')],
-        ['convert', t('capture_card.convert')],
-        ['translate', t('pin.translate')],
-        ['annotate', t('pin.annotate')],
-        ['sep', ''],
-        ['zoom-in', t('pin.zoom_in')],
-        ['zoom-out', t('pin.zoom_out')],
-        ['zoom-reset', t('pin.zoom_reset')],
-        ['sep2', ''],
-        ['close', t('pin.close')],
+        ['copy', 'pin.copy', Copy],
+        ['save', 'pin.save', Download],
+        ['convert', 'capture_card.convert', ScanText],
+        ['translate', 'pin.translate', Languages],
+        ['annotate', 'pin.annotate', Pencil],
+        ['zoom-in', 'pin.zoom_in', Plus],
+        ['zoom-out', 'pin.zoom_out', Minus],
+        ['zoom-reset', 'pin.zoom_reset', RotateCcw],
+        ['close', 'pin.close', X],
     ];
 
-    if (dock.docked) {
-        return <button className='snap-card-tab' onClick={dock.restore}>{t('capture_card.restore')}</button>;
-    }
+    useLayoutEffect(() => {
+        if (!menu || !menuRef.current) return;
+        const element = menuRef.current;
+        const place = () => {
+            element.style.left = Math.max(4, Math.min(menu.x, window.innerWidth - element.offsetWidth - 4)) + 'px';
+            element.style.top = Math.max(4, Math.min(menu.y, window.innerHeight - element.offsetHeight - 4)) + 'px';
+        };
+        place();
+        window.addEventListener('resize', place);
+        return () => window.removeEventListener('resize', place);
+    }, [menu]);
+
+    if (dock.docked) return <DockTab restore={dock.restore} />;
 
     if (view === 'text') {
         return (
-            <div className='snap-card-text'>
-                <Toaster />
-                <div className='snap-card-bar' {...dock.dragHandlers}>
-                    <span>{t('capture_card.text')}</span>
-                    <button onClick={() => switchView('image')}>{t('capture_card.original')}</button>
-                    <button aria-label={t('pin.close')} onClick={() => appWindow.close()}>×</button>
-                </div>
-                {recognizing ? <p role='status'>{t('capture_card.recognizing')}</p> : null}
-                {!recognizing && ocrError ? (
-                    <p role='alert'>{t(ocrError)} <button onClick={recognizeCard}>{t('capture_card.retry')}</button></p>
-                ) : null}
-                {recognized !== null && !recognizing && !ocrError ? (
-                    <>
-                        <textarea aria-label={t('capture_card.text')} value={recognized}
-                            onChange={(event) => setRecognized(event.target.value)} />
-                        <button className='snap-card-copy' onClick={async () => {
-                            try {
-                                await writeText(recognized);
-                                toast.success(t('capture_card.copied'), { style: toastStyle });
-                            } catch (error) {
-                                showError(error);
-                            }
-                        }}>{t('common.write_clipboard')}</button>
-                    </>
-                ) : null}
-                {dock.preview && <span className='snap-card-edge'>{t('capture_card.release')}</span>}
-            </div>
+            <PinnedText
+                dock={dock}
+                text={recognized}
+                onChange={setRecognized}
+                onOriginal={() => switchView('image')}
+                busy={recognizing}
+                error={ocrError}
+                retry={recognizeCard}
+            />
         );
     }
 
@@ -272,7 +260,7 @@ export default function Pin() {
         <div className='h-screen w-screen bg-transparent'>
             <Toaster />
             {loadError ? (
-                <div className='fixed inset-0 flex items-center justify-center bg-ink-900 p-3 text-center text-xs text-snap-100'>
+                <div className='pin-load-error' role='alert'>
                     {loadError}
                 </div>
             ) : null}
@@ -290,14 +278,7 @@ export default function Pin() {
                 src={url}
                 draggable={false}
                 className='fixed inset-0 h-full w-full select-none touch-none cursor-grab'
-                style={{
-                    opacity,
-                    display: loadError ? 'none' : 'block',
-                    outline: hover ? '1px solid var(--snap-accent)' : '1px solid transparent',
-                    boxShadow: hover ? '0 10px 28px rgba(0,0,0,0.28)' : 'none',
-                }}
-                onMouseEnter={() => setHover(true)}
-                onMouseLeave={() => setHover(false)}
+                style={{ opacity, display: loadError ? 'none' : 'block' }}
                 onError={() => setLoadError(t('pin.load_failed'))}
                 {...dock.dragHandlers}
                 onPointerDown={(event) => {
@@ -315,19 +296,16 @@ export default function Pin() {
                 }}
             />
             ) : null}
-            {dock.preview && <span className='snap-card-edge'>{t('capture_card.release')}</span>}
+            {dock.preview && <DockHint />}
             {zoomText ? (
-                <div className='pointer-events-none fixed left-1/2 top-3 z-40 -translate-x-1/2 snap-zoom-level text-xs text-white'>
+                <div className='pointer-events-none fixed left-1/2 top-3 z-40 -translate-x-1/2 snap-zoom-level text-xs'>
                     {zoomText}
                 </div>
             ) : null}
             {menu && (
                 <div
                     className='snap-pin-menu snap-glass fixed z-30 text-sm'
-                    style={{
-                        left: Math.max(4, Math.min(menu.x, window.innerWidth - 196)),
-                        top: Math.max(4, Math.min(menu.y, window.innerHeight - 280)),
-                    }}
+                    ref={menuRef}
                     onMouseDown={(event) => event.stopPropagation()}
                     onContextMenu={(event) => event.preventDefault()}
                     onKeyDown={(event) => {
@@ -338,27 +316,19 @@ export default function Pin() {
                         }
                     }}
                 >
-                    {menuItems.map(([action, label]) =>
-                        action.startsWith('sep') ? (
-                            <div
-                                key={action}
-                                className={`my-1 h-px ${dark ? 'bg-white/15' : 'bg-black/10'}`}
-                            />
-                        ) : (
-                            <button
-                                key={action}
-                                type='button'
-                                autoFocus={action === 'copy'}
-                                data-destructive={action === 'close'}
-                                onClick={() => {
-                                    void run(action);
-                                }}
-                            >
-                                {label}
-                            </button>
-                        )
-                    )}
-                    <label className={`mt-1 block px-2 py-1 text-xs ${dark ? 'text-white/80' : 'text-neutral-600'}`}>
+                    {menuItems.map(([action, key, Icon]) => (
+                        <button
+                            key={action}
+                            type='button'
+                            autoFocus={action === 'copy'}
+                            data-group-start={action === 'zoom-in' || action === 'close'}
+                            data-destructive={action === 'close'}
+                            onClick={() => run(action)}
+                        >
+                            <Icon size={15} aria-hidden='true' />{t(key)}
+                        </button>
+                    ))}
+                    <label className='pin-opacity'>
                         {t('pin.opacity')} {Math.round(opacity * 100)}%
                         <input
                             type='range'

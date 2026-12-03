@@ -69,7 +69,7 @@ export default function Recognize() {
     return (
         pluginList &&
         serviceInstanceConfigMap !== null && (
-            <div className='utility-window'>
+            <div className='utility-window ocr-window' data-platform={osType}>
                 <header className='utility-bar' data-tauri-drag-region='true'>
                     <h1><ScanText aria-hidden='true' />{t('config.hotkey.ocr_recognize')}</h1>
                     <Button
@@ -88,15 +88,15 @@ export default function Recognize() {
                     </Button>
                     {osType !== 'Darwin' && <WindowControl />}
                 </header>
-                <div className='ocr-panes'>
-                    <ImageArea />
-                    <TextArea serviceInstanceConfigMap={serviceInstanceConfigMap} />
-                </div>
                 <ControlArea
                     serviceInstanceList={serviceInstanceList}
                     serviceInstanceConfigMap={serviceInstanceConfigMap}
                     onNoteOpenChange={setNoteOpen}
                 />
+                <div className='ocr-panes'>
+                    <ImageArea />
+                    <TextArea serviceInstanceConfigMap={serviceInstanceConfigMap} />
+                </div>
             </div>
         )
     );

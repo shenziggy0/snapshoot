@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 
 import SelectPluginModal from '../SelectPluginModal';
-import { osType } from '../../../../../utils/env';
 import { useConfig, deleteKey } from '../../../../../hooks';
 import ServiceItem from './ServiceItem';
 import SelectModal from './SelectModal';
@@ -61,11 +60,7 @@ export default function Translate(props) {
                 translateServiceInstanceList.some((key) => String(key).split('@')[0] === 'volcengine_free') && (
                     <p className='mb-3 text-sm text-default-500'>{t('services.translate.volcengine_free.privacy')}</p>
                 )}
-            <Card
-                className={`${
-                    osType === 'Linux' ? 'h-[calc(100vh-140px)]' : 'h-[calc(100vh-120px)]'
-                } overflow-y-auto p-5 flex justify-between`}
-            >
+            <Card className='service-list-card'>
                 <DragDropContext onDragEnd={onDragEnd}>
                     <Droppable
                         droppableId='droppable'
@@ -73,7 +68,7 @@ export default function Translate(props) {
                     >
                         {(provided) => (
                             <div
-                                className='overflow-y-auto h-full'
+                                className='service-sortable-list'
                                 ref={provided.innerRef}
                                 {...provided.droppableProps}
                             >
@@ -112,14 +107,13 @@ export default function Translate(props) {
                     </Droppable>
                 </DragDropContext>
                 <Spacer y={2} />
-                <div className='flex'>
+                <div className='service-add-actions'>
                     <Button
                         fullWidth
                         onPress={onSelectOpen}
                     >
                         {t('config.service.add_builtin_service')}
                     </Button>
-                    <Spacer x={2} />
                     <Button
                         fullWidth
                         onPress={onSelectPluginOpen}

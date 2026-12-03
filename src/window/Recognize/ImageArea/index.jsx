@@ -72,7 +72,7 @@ export default function ImageArea() {
     return (
         <Card
             shadow='none'
-            className='utility-card'
+            className='utility-card ocr-pane ocr-original'
         >
             <h2 className='utility-card-heading'>
                 <PaneIcon aria-hidden='true' />
@@ -113,7 +113,7 @@ export default function ImageArea() {
                     )
                 )}
             </CardBody>
-            <CardFooter className='bg-content1 flex justify-start px-[12px]'>
+            <CardFooter className='pane-footer'>
                 <Tooltip content={t('recognize.copy_img')}>
                     <Button
                         aria-label={t('recognize.copy_img')}

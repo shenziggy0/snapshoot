@@ -2,6 +2,7 @@ import { Navigate } from 'react-router-dom';
 
 import Translate from '../pages/Translate';
 import Recognize from '../pages/Recognize';
+import Home from '../pages/Home';
 import General from '../pages/General';
 import Service from '../pages/Service';
 import History from '../pages/History';
@@ -12,6 +13,7 @@ import Backup from '../pages/Backup';
 import About from '../pages/About';
 
 const routes = [
+    { path: '/home', element: <Home /> },
     { path: '/record', element: <Record /> },
     { path: '/recent', element: <Recent /> },
     {
@@ -47,8 +49,8 @@ const routes = [
         element: <About />,
     },
     {
-        path: '/',
-        element: <Navigate to='/general' />,
+        path: '*',
+        element: <Navigate to='/home' replace />,
     },
 ];
 

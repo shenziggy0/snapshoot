@@ -211,6 +211,7 @@ fn main() {
             window::hide_screenshot_window,
             window::finish_quick_ocr_selection,
             window::copy_quick_ocr,
+            window::show_quick_ocr_feedback,
             window::open_capture_privacy_settings,
             window::start_capture,
             lang_detect,

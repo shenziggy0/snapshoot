@@ -14,7 +14,7 @@ export default function Config() {
     const location = useLocation();
     const navigate = useNavigate();
     const page = useRoutes(routes);
-    const pageName = location.pathname.slice(1) || 'general';
+    const pageName = location.pathname.slice(1) || 'home';
     const title = t([`config.${pageName}.title`, `config.${pageName}.label`]);
     useEffect(() => {
         let mounted = true;
@@ -65,12 +65,12 @@ export default function Config() {
             </aside>
             <main className='settings-main'>
                 <div className='settings-titlebar' data-tauri-drag-region='true'>
-                    <h1 className='settings-heading'>{title}</h1>
                     <CompactNavigation />
                     {osType !== 'Darwin' && <WindowControl onClose={closeSettings} />}
                 </div>
                 <div key={pageName} className='settings-scroll'>
-                    <div className='settings-content'>
+                    <div className='settings-content' data-page={pageName}>
+                        <h1 className='settings-heading'>{title}</h1>
                         {page}
                     </div>
                 </div>

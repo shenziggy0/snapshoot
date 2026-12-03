@@ -8,13 +8,14 @@ Snapshoot is a cross-platform screenshot tool for Windows and macOS. Take a scre
 
 ## Features
 
+-   **Home**: start a capture or recording and reopen recent screenshots, videos, and translations.
 -   **Screenshot**: capture any selected area, with multi-monitor support.
 -   **Quick Access**: after you copy, save, or pin a capture, it is stored in local history. Open Quick Access to copy, save, share, run OCR on, or annotate any of the latest 60 captures.
 -   **Annotate**: draw boxes, arrows, lines, mosaics, and text right on the screenshot, with crop and undo.
 -   **Pin**: pin a screenshot or clipboard text on top of other windows. Image pins support zoom and opacity.
 -   **Long screenshot**: automatically scroll and stitch a page, useful for web pages and long documents.
 -   **Screen recording**: record a selected area to MP4 with adjustable resolution, frame rate, and quality. System audio or microphone, pause, and resume are supported. The file is saved automatically and copied to the clipboard. Requires macOS 12.3 or later; system audio needs macOS 13 or later.
--   **OCR**: recognize text in images with local and online services. On macOS, Apple Vision runs locally and returns text positions and QR codes.
+-   **OCR**: extract text next to your screenshot selection on Windows and macOS. Edit and copy the text, then close the panel to continue annotating. Pinned images can show editable text in the same card. Quick OCR copies text as soon as you finish selecting. On macOS, Apple Vision runs locally and returns text positions and QR codes.
 -   **Translate**: translate selected text, typed text, screenshots, or OCR results. macOS also supports showing translations directly over the frozen screenshot. Add and switch translation services in Settings.
 -   **Automatic redaction (macOS)**: detect and mosaic emails, phone numbers, keys, and tokens in a screenshot. Windows supports manual mosaics through the annotation toolbar.
 -   **Sharing**: with WebDAV configured, upload a capture from Quick Access and copy its share link.

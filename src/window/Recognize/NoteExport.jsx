@@ -77,7 +77,7 @@ function NoteDialog({ snapshot, close }) {
             isKeyboardDismissDisabled={!!busy}
             hideCloseButton={!!busy}
         >
-            <ModalContent className='max-h-[90vh]'>
+            <ModalContent className='ocr-note-dialog max-h-[90vh]'>
                 <ModalHeader>{note.title}</ModalHeader>
                 <ModalBody>
                     <Input
@@ -86,7 +86,7 @@ function NoteDialog({ snapshot, close }) {
                         onValueChange={setSource}
                     />
                     {note.text && (
-                        <section>
+                        <section className='ocr-note-preview'>
                             <h3 className='text-small font-semibold'>{note.textLabel}</h3>
                             <p className='max-h-24 overflow-auto whitespace-pre-wrap break-words text-small'>
                                 {note.text}
@@ -94,7 +94,7 @@ function NoteDialog({ snapshot, close }) {
                         </section>
                     )}
                     {translation && (
-                        <section>
+                        <section className='ocr-note-preview'>
                             <h3 className='text-small font-semibold'>{note.translationLabel}</h3>
                             <p className='max-h-24 overflow-auto whitespace-pre-wrap break-words text-small'>
                                 {translation}
@@ -140,6 +140,7 @@ function NoteDialog({ snapshot, close }) {
                     <Button
                         size='sm'
                         color='primary'
+                        className='utility-primary'
                         isDisabled={!!busy}
                         isLoading={busy === 'export'}
                         onPress={() => run('export')}

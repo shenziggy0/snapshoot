@@ -1,5 +1,5 @@
-import { ArrowRightLeft } from 'lucide-react';
-import { Card, Button, CardFooter, Dropdown, DropdownMenu, DropdownTrigger, DropdownItem } from '@nextui-org/react';
+import { ArrowRightLeft, ChevronDown } from 'lucide-react';
+import { Button, Dropdown, DropdownMenu, DropdownTrigger, DropdownItem } from '@nextui-org/react';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef } from 'react';
 import { atom, useAtom, useAtomValue } from 'jotai';
@@ -40,84 +40,81 @@ export default function LanguageArea() {
     }, [sourceLanguage, targetLanguage, rememberLanguage]);
 
     return (
-        <Card
-            shadow='none'
-            className='translation-languages snap-glass'
-        >
-            <CardFooter className='flex items-center justify-between'>
-                <div className='flex'>
-                    <Dropdown>
-                        <DropdownTrigger>
-                            <Button
-                                radius='sm'
-                                variant='light'
-                            >
-                                {t(`languages.${sourceLanguage}`)}
-                            </Button>
-                        </DropdownTrigger>
-                        <DropdownMenu
-                            aria-label='Source Language'
-                            className='max-h-[50vh] overflow-y-auto'
-                            onAction={(key) => {
-                                setSourceLanguage(key);
-                            }}
+        <div className='translation-languages snap-glass'>
+            <div className='flex'>
+                <Dropdown>
+                    <DropdownTrigger>
+                        <Button
+                            endContent={<ChevronDown size={13} />}
+                            radius='sm'
+                            variant='light'
                         >
-                            <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
-                            {languageList.map((x) => {
-                                return <DropdownItem key={x}>{t(`languages.${x}`)}</DropdownItem>;
-                            })}
-                        </DropdownMenu>
-                    </Dropdown>
-                </div>
-                <div className='flex'>
-                    <Button
-                        aria-label={t('common.switch_languages')}
-                        isIconOnly
-                        size='sm'
-                        variant='light'
-                        className='text-[20px]'
-                        isDisabled={!sourceLanguage || !targetLanguage || !translateTargetLanguage || !translateSecondLanguage}
-                        onPress={() => {
-                            if (sourceLanguage !== 'auto') {
-                                setSourceLanguage(targetLanguage);
-                                setTargetLanguage(sourceLanguage);
-                            } else if (detectLanguage) {
-                                setTargetLanguage(targetLanguage === translateTargetLanguage ? detectLanguage : translateTargetLanguage);
-                            } else if (targetLanguage !== translateSecondLanguage) {
-                                previousTarget.current = targetLanguage;
-                                setTargetLanguage(translateSecondLanguage);
-                            } else {
-                                setTargetLanguage(previousTarget.current ?? translateTargetLanguage);
-                            }
+                            {sourceLanguage && t(`languages.${sourceLanguage}`)}
+                        </Button>
+                    </DropdownTrigger>
+                    <DropdownMenu
+                        aria-label={t('config.translate.source_language')}
+                        className='max-h-[50vh] overflow-y-auto'
+                        onAction={(key) => {
+                            setSourceLanguage(key);
                         }}
                     >
-                        <ArrowRightLeft size="1em" />
-                    </Button>
-                </div>
-                <div className='flex'>
-                    <Dropdown>
-                        <DropdownTrigger>
-                            <Button
-                                radius='sm'
-                                variant='light'
-                            >
-                                {t(`languages.${targetLanguage}`)}
-                            </Button>
-                        </DropdownTrigger>
-                        <DropdownMenu
-                            aria-label='Target Language'
-                            className='max-h-[50vh] overflow-y-auto'
-                            onAction={(key) => {
-                                setTargetLanguage(key);
-                            }}
+                        <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
+                        {languageList.map((x) => {
+                            return <DropdownItem key={x}>{t(`languages.${x}`)}</DropdownItem>;
+                        })}
+                    </DropdownMenu>
+                </Dropdown>
+            </div>
+            <div className='flex'>
+                <Button
+                    aria-label={t('common.switch_languages')}
+                    isIconOnly
+                    size='sm'
+                    variant='light'
+                    className='translation-swap'
+                    isDisabled={!sourceLanguage || !targetLanguage || !translateTargetLanguage || !translateSecondLanguage}
+                    onPress={() => {
+                        if (sourceLanguage !== 'auto') {
+                            setSourceLanguage(targetLanguage);
+                            setTargetLanguage(sourceLanguage);
+                        } else if (detectLanguage) {
+                            setTargetLanguage(targetLanguage === translateTargetLanguage ? detectLanguage : translateTargetLanguage);
+                        } else if (targetLanguage !== translateSecondLanguage) {
+                            previousTarget.current = targetLanguage;
+                            setTargetLanguage(translateSecondLanguage);
+                        } else {
+                            setTargetLanguage(previousTarget.current ?? translateTargetLanguage);
+                        }
+                    }}
+                >
+                    <ArrowRightLeft size={18} />
+                </Button>
+            </div>
+            <div className='flex'>
+                <Dropdown>
+                    <DropdownTrigger>
+                        <Button
+                            endContent={<ChevronDown size={13} />}
+                            radius='sm'
+                            variant='light'
                         >
-                            {languageList.map((x) => {
-                                return <DropdownItem key={x}>{t(`languages.${x}`)}</DropdownItem>;
-                            })}
-                        </DropdownMenu>
-                    </Dropdown>
-                </div>
-            </CardFooter>
-        </Card>
+                            {targetLanguage && t(`languages.${targetLanguage}`)}
+                        </Button>
+                    </DropdownTrigger>
+                    <DropdownMenu
+                        aria-label={t('config.translate.target_language')}
+                        className='max-h-[50vh] overflow-y-auto'
+                        onAction={(key) => {
+                            setTargetLanguage(key);
+                        }}
+                    >
+                        {languageList.map((x) => {
+                            return <DropdownItem key={x}>{t(`languages.${x}`)}</DropdownItem>;
+                        })}
+                    </DropdownMenu>
+                </Dropdown>
+            </div>
+        </div>
     );
 }
