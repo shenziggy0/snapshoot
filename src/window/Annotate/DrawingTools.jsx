@@ -1,6 +1,6 @@
 import {
-    Blend, ChevronDown, Circle, Grid3X3, Highlighter, ListOrdered,
-    Minus, MoveUpRight, Pencil, Spline, Square, Type,
+    Blend, Circle, Grid3X3, Highlighter, ListOrdered,
+    Minus, MoveUpRight, Spline, Square, Type,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import React from 'react';
@@ -14,20 +14,21 @@ const colors = ['#f97316', '#eab308', '#22c55e', '#0ea5e9', '#6366f1', '#111827'
 const widths = [2, 4, 8, 12];
 const fonts = [16, 24, 36, 52];
 
-export function DrawingToggle({ tool, expanded, onClick }) {
+export function DrawingTools({ tool, setTool, capture = false }) {
     const { t } = useTranslation();
-    const Icon = tools[tool] ?? Pencil;
     return (
-        <button
-            type='button'
-            className='snap-tool snap-drawing-toggle'
-            title={t('annotate.draw_tools')}
-            aria-label={t('annotate.draw_tools')}
-            aria-expanded={expanded}
-            onClick={onClick}
-        >
-            <Icon /><ChevronDown className='snap-chevron' />
-        </button>
+        <div className='snap-tools-row snap-glass' role='group' aria-label={t('annotate.draw_tools')}>
+            {Object.entries(tools).filter(([id]) => capture || id !== 'line').map(([id, Icon]) => (
+                <ToolButton
+                    key={id}
+                    title={t(`annotate.${id}`)}
+                    active={tool === id}
+                    onClick={() => setTool(capture && tool === id ? '' : id)}
+                >
+                    <Icon />
+                </ToolButton>
+            ))}
+        </div>
     );
 }
 
@@ -50,48 +51,32 @@ function SizeOptions({ label, values, selected, onSelect }) {
     );
 }
 
-export function DrawingPalette({
-    tool, setTool, color, setColor, strokeWidth, setStrokeWidth, fontSize, setFontSize, capture = false,
+export function DrawingOptions({
+    tool, color, setColor, strokeWidth, setStrokeWidth, fontSize, setFontSize, capture = false,
 }) {
     const { t } = useTranslation();
     return (
-        <div className='snap-palette snap-glass' onMouseDown={(event) => event.stopPropagation()}>
-            <div className='snap-palette-tools' role='group' aria-label={t('annotate.draw_tools')}>
-                {Object.entries(tools).filter(([id]) => capture || id !== 'line').map(([id, Icon]) => (
-                    <ToolButton
-                        key={id}
-                        title={t(`annotate.${id}`)}
-                        active={tool === id}
-                        onClick={() => setTool(capture && tool === id ? '' : id)}
-                    >
-                        <Icon />
-                    </ToolButton>
+        <div className='snap-tools-options snap-glass' onMouseDown={(event) => event.stopPropagation()}>
+            <div className='snap-swatches' role='group' aria-label={t('annotate.color')}>
+                {[capture ? '#e11d48' : '#ef4444', ...colors].map((item) => (
+                    <button
+                        key={item}
+                        type='button'
+                        title={`${t('annotate.color')} · ${item}`}
+                        aria-pressed={color === item}
+                        onClick={() => setColor(item)}
+                        className='snap-swatch'
+                        style={{ '--swatch': item }}
+                    />
                 ))}
+                {!capture && (
+                    <input type='color' aria-label={t('annotate.color')} value={color}
+                        onChange={(event) => setColor(event.target.value)} />
+                )}
             </div>
-            {tool && (
-                <div className='snap-tools-options'>
-                    <div className='snap-swatches' role='group' aria-label={t('annotate.color')}>
-                        {[capture ? '#e11d48' : '#ef4444', ...colors].map((item) => (
-                            <button
-                                key={item}
-                                type='button'
-                                title={`${t('annotate.color')} · ${item}`}
-                                aria-pressed={color === item}
-                                onClick={() => setColor(item)}
-                                className='snap-swatch'
-                                style={{ '--swatch': item }}
-                            />
-                        ))}
-                        {!capture && (
-                            <input type='color' aria-label={t('annotate.color')} value={color}
-                                onChange={(event) => setColor(event.target.value)} />
-                        )}
-                    </div>
-                    <SizeOptions label={t('annotate.stroke')} values={widths} selected={strokeWidth} onSelect={setStrokeWidth} />
-                    {capture && tool === 'text' && (
-                        <SizeOptions label={t('annotate.font')} values={fonts} selected={fontSize} onSelect={setFontSize} />
-                    )}
-                </div>
+            <SizeOptions label={t('annotate.stroke')} values={widths} selected={strokeWidth} onSelect={setStrokeWidth} />
+            {capture && tool === 'text' && (
+                <SizeOptions label={t('annotate.font')} values={fonts} selected={fontSize} onSelect={setFontSize} />
             )}
         </div>
     );

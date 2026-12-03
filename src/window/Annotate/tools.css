@@ -17,9 +17,8 @@
 }
 .snap-tools-row { max-width: 100%; border-radius: 24px; animation: snap-pop 175ms var(--snap-ease); }
 .snap-tools.snap-tools-row { max-width: calc(100vw - 16px); }
-.snap-palette { max-width: 100%; border-radius: var(--snap-radius-panel); padding: 5px; overflow-y: auto; max-height: 38vh; }
-.snap-palette-tools, .snap-swatches, .snap-size-options { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; }
-.snap-tools-options { gap: 4px 8px; padding: 5px 0 0; margin-top: 4px; border-top: 1px solid var(--snap-glass-edge); }
+.snap-swatches, .snap-size-options { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; }
+.snap-tools-options { max-width: 100%; max-height: 38vh; overflow-y: auto; gap: 4px 8px; padding: 5px; border-radius: var(--snap-radius-panel); }
 .snap-swatches input { width: 40px; height: 40px; padding: 5px; background: transparent; }
 .snap-size-options { gap: 1px; padding: 2px; background: var(--snap-well); border-radius: 999px; }
 .snap-tool {
@@ -41,10 +40,7 @@
 .snap-tool:disabled, .snap-record button:disabled { opacity: .38; cursor: default; }
 .snap-tool[aria-busy='true']:disabled { opacity: .8; cursor: progress; }
 .snap-tool:not(:disabled):active, .snap-option:active { transform: scale(.98); transition-duration: var(--snap-press); }
-.snap-tool.snap-drawing-toggle { gap: 2px; }
-.snap-drawing-toggle .snap-chevron { width: 12px; height: 12px; }
-.snap-drawing-toggle[aria-expanded='true'] .snap-chevron { transform: rotate(180deg); }
-.snap-drawing-toggle[aria-expanded='true'], .snap-tool[aria-pressed='true'] { color: var(--snap-link); background: var(--snap-accent-soft); }
+.snap-tool[aria-pressed='true'] { color: var(--snap-link); background: var(--snap-accent-soft); }
 .snap-tool[aria-pressed='true']::after { content: ''; position: absolute; bottom: 3px; width: 4px; height: 2px; border-radius: 2px; background: currentColor; }
 .snap-tool.snap-tool-primary { min-width: 42px; padding: 0 13px; gap: 6px; font-weight: 650; color: var(--snap-on-accent); background: var(--snap-action); }
 .snap-tools button:focus-visible, .snap-record button:focus-visible { outline-offset: -2px; }
@@ -85,6 +81,10 @@
 @keyframes record-pulse { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) {
     .snap-tool:not(:disabled):active, .snap-option:active { transform: none; }
+}
+@media (max-height: 440px) {
+    .snap-capture-tools { max-height: calc(100vh - 16px); overflow-y: auto; justify-content: flex-start; }
+    .snap-capture-tools > * { flex-shrink: 0; }
 }
 @media (pointer: coarse) {
     .snap-tool, .snap-swatch, .snap-option, .snap-editor-mode, .snap-record-row button { min-width: 44px; min-height: 44px; }

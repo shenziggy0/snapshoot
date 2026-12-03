@@ -1,12 +1,11 @@
 import ToolButton from './ToolButton';
-import { DrawingPalette, DrawingToggle } from './DrawingTools';
+import { DrawingOptions, DrawingTools } from './DrawingTools';
 import { Copy, Download, Languages, Pin, Redo2, ScanText, Undo2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import React, { useState } from 'react';
+import React from 'react';
 
 export default function Toolbar(props) {
     const { t } = useTranslation();
-    const [expanded, setExpanded] = useState(false);
     const {
         tool,
         includeAnnotations,
@@ -27,9 +26,8 @@ export default function Toolbar(props) {
     return (
         <div className='snap-tools snap-editor-tools'>
             <div className='snap-toolbelt'>
+                <DrawingTools tool={tool} setTool={props.setTool} />
                 <div className='snap-tools-row snap-glass'>
-                    <DrawingToggle tool={tool} expanded={expanded} onClick={() => setExpanded(!expanded)} />
-                    <span className='snap-tools-divider' aria-hidden='true' />
                     <ToolButton
                         title={t('annotate.undo')}
                         disabled={!canUndo}
@@ -100,8 +98,8 @@ export default function Toolbar(props) {
                     </ToolButton>
                 </div>
             </div>
-            {expanded && (
-                <DrawingPalette {...props} />
+            {tool && (
+                <DrawingOptions {...props} />
             )}
         </div>
     );

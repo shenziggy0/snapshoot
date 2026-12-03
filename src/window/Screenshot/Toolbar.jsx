@@ -1,15 +1,14 @@
 import ToolButton from '../Annotate/ToolButton';
-import { DrawingPalette, DrawingToggle } from '../Annotate/DrawingTools';
+import { DrawingOptions, DrawingTools } from '../Annotate/DrawingTools';
 import {
     Copy, Download, GalleryVerticalEnd, Languages, LoaderCircle, Pin, Redo2, ScanText,
     ShieldCheck, Undo2, Video, X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import React, { useState } from 'react';
+import React from 'react';
 
 export default function CaptureToolbar(props) {
     const { t } = useTranslation();
-    const [expanded, setExpanded] = useState(false);
     const {
         tool,
         canUndo,
@@ -74,8 +73,8 @@ export default function CaptureToolbar(props) {
     return (
         <div className='snap-tools snap-capture-tools'>
             <div className='snap-toolbelt'>
+                <DrawingTools capture tool={tool} setTool={props.setTool} />
                 <div className='snap-tools-row snap-glass'>
-                    <DrawingToggle tool={tool} expanded={expanded} onClick={() => setExpanded(!expanded)} />
                     {(canUndo || canRedo) && (
                         <>
                             <ToolButton
@@ -92,9 +91,9 @@ export default function CaptureToolbar(props) {
                             >
                                 <Redo2 size={16} />
                             </ToolButton>
+                            <span className='snap-tools-divider' aria-hidden='true' />
                         </>
                     )}
-                    <span className='snap-tools-divider' aria-hidden='true' />
                     {onLongScreenshot && (
                         <ToolButton
                             title={t('annotate.long_screenshot')}
@@ -116,7 +115,7 @@ export default function CaptureToolbar(props) {
                         active={inlineMode === 'ocr'}
                         busy={inlineOcrPending}
                         disabled={redactPending || inlineOcrPending}
-                        onClick={(event) => { setExpanded(false); onInlineOcr(event); }}
+                        onClick={onInlineOcr}
                     >
                         {inlineOcrPending ? <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' /> : <ScanText aria-hidden='true' />}
                     </ToolButton>
@@ -126,7 +125,7 @@ export default function CaptureToolbar(props) {
                             active={inlineMode === 'translate'}
                             busy={inlineTranslatePending}
                             disabled={redactPending || inlineTranslatePending}
-                            onClick={(event) => { setExpanded(false); onInlineTranslate(event); }}
+                            onClick={onInlineTranslate}
                         >
                             {inlineTranslatePending ? (
                                 <LoaderCircle aria-hidden='true' className='motion-safe:animate-spin' />
@@ -177,8 +176,8 @@ export default function CaptureToolbar(props) {
                     </ToolButton>
                 </div>
             </div>
-            {expanded && (
-                <DrawingPalette capture {...props} />
+            {tool && (
+                <DrawingOptions capture {...props} />
             )}
         </div>
     );
