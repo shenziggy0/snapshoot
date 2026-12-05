@@ -203,6 +203,7 @@ fn main() {
             screen_record::history::record_history_list,
             screen_record::history::record_history_action,
             screen_record::screen_record_reveal_last,
+            screen_record::screen_record_open_last,
             screen_record::screen_record_delete_last,
             long_screenshot::long_capture_finish_copy,
             long_screenshot::long_capture_cancel,

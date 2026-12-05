@@ -614,6 +614,8 @@
         "annotate": {
             "ocr_overlay": "Extract text in screenshot",
             "draw_tools": "Annotation tools",
+            "canvas": "Screenshot annotation canvas",
+            "recall_toolbar": "Right-click or press Tab to show tools",
             "copy_text": "Copy text",
             "redact_preview": "Review redactions",
             "redact_manual": "Cover manually",

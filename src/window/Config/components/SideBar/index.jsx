@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as Select from '@radix-ui/react-select';
 import { AudioLines, Check, ChevronDown, Cloud, House, Images, Info, Keyboard, Languages, PanelLeft, ScanText, Settings2, Video } from 'lucide-react';
@@ -14,13 +14,12 @@ const sections = [
     ]],
 ];
 
-export function CompactNavigation() {
+export function CompactNavigation({ onSelectPage }) {
     const { t } = useTranslation();
     const { pathname } = useLocation();
-    const navigate = useNavigate();
     const pageName = pathname === '/history' ? 'recent' : pathname.slice(1) || 'home';
     return (
-        <Select.Root value={pageName} onValueChange={(page) => navigate(`/${page}`)}>
+        <Select.Root value={pageName} onValueChange={onSelectPage}>
             <Select.Trigger className='settings-compact-nav' aria-label={t('config.shell.settings')}>
                 <PanelLeft size={16} /><Select.Value /><ChevronDown size={13} />
             </Select.Trigger>
@@ -45,7 +44,7 @@ export function CompactNavigation() {
     );
 }
 
-export default function SideBar() {
+export default function SideBar({ onSelectPage }) {
     const { t } = useTranslation();
     return (
         <nav className='settings-navigation' aria-label={t('config.shell.settings')}>
@@ -53,7 +52,12 @@ export default function SideBar() {
                 <div className='settings-nav-group' key={section}>
                     <h2>{t(`config.shell.${section}`)}</h2>
                     {pages.map(([page, Icon]) => (
-                        <NavLink key={page} to={`/${page}`}>
+                        <NavLink key={page} to={`/${page}`} onClick={(event) => {
+                            if (event.defaultPrevented || event.button !== 0 ||
+                                event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                            event.preventDefault();
+                            onSelectPage(page);
+                        }}>
                             <span className='nav-icon' data-page={page}><Icon size={17} aria-hidden='true' /></span>
                             {t(`config.${page}.label`)}
                         </NavLink>

@@ -75,25 +75,13 @@ export default function CaptureToolbar(props) {
             <div className='snap-toolbelt'>
                 <DrawingTools capture tool={tool} setTool={props.setTool} />
                 <div className='snap-tools-row snap-glass'>
-                    {(canUndo || canRedo) && (
-                        <>
-                            <ToolButton
-                                title={t('annotate.undo')}
-                                disabled={!canUndo}
-                                onClick={onUndo}
-                            >
-                                <Undo2 size={16} />
-                            </ToolButton>
-                            <ToolButton
-                                title={t('annotate.redo')}
-                                disabled={!canRedo}
-                                onClick={onRedo}
-                            >
-                                <Redo2 size={16} />
-                            </ToolButton>
-                            <span className='snap-tools-divider' aria-hidden='true' />
-                        </>
-                    )}
+                    <ToolButton title={t('annotate.undo')} disabled={!canUndo} onClick={onUndo}>
+                        <Undo2 size={16} />
+                    </ToolButton>
+                    <ToolButton title={t('annotate.redo')} disabled={!canRedo} onClick={onRedo}>
+                        <Redo2 size={16} />
+                    </ToolButton>
+                    <span className='snap-tools-divider' aria-hidden='true' />
                     {onLongScreenshot && (
                         <ToolButton
                             title={t('annotate.long_screenshot')}
@@ -176,9 +164,8 @@ export default function CaptureToolbar(props) {
                     </ToolButton>
                 </div>
             </div>
-            {tool && (
-                <DrawingOptions capture {...props} />
-            )}
+            {tool && <DrawingOptions capture {...props} />}
+            {props.showRecallHint && <p className='capture-recall-hint'>{t('annotate.recall_toolbar')}</p>}
         </div>
     );
 }

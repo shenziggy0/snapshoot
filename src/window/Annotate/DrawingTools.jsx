@@ -17,7 +17,7 @@ const fonts = [16, 24, 36, 52];
 export function DrawingTools({ tool, setTool, capture = false }) {
     const { t } = useTranslation();
     return (
-        <div className='snap-tools-row snap-glass' role='group' aria-label={t('annotate.draw_tools')}>
+        <div className='snap-tools-row snap-draw-tools snap-glass' role='group' aria-label={t('annotate.draw_tools')}>
             {Object.entries(tools).filter(([id]) => capture || id !== 'line').map(([id, Icon]) => (
                 <ToolButton
                     key={id}

@@ -1,5 +1,6 @@
 import { useLocation, useNavigate, useRoutes } from 'react-router-dom';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { appWindow } from '@tauri-apps/api/window';
 import { useTranslation } from 'react-i18next';
 import WindowControl from '../../components/WindowControl';
@@ -13,9 +14,26 @@ export default function Config() {
     const { t } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
+    const headingRef = useRef(null);
     const page = useRoutes(routes);
     const pageName = location.pathname.slice(1) || 'home';
     const title = t([`config.${pageName}.title`, `config.${pageName}.label`]);
+
+    const selectPage = (page) => {
+        const path = `/${page}`;
+        if (location.pathname === path && !location.search) return;
+
+        const updatePage = () => {
+            flushSync(() => navigate(path));
+            const heading = headingRef.current;
+            requestAnimationFrame(() => {
+                if (heading === headingRef.current) heading?.focus({ preventScroll: true });
+            });
+        };
+
+        if (document.startViewTransition) document.startViewTransition(updatePage);
+        else updatePage();
+    };
     useEffect(() => {
         let mounted = true;
         const closeListener = appWindow.onCloseRequested(async (event) => {
@@ -61,16 +79,16 @@ export default function Config() {
                     <img src='/icon.svg' draggable={false} alt='' />
                     <div><strong>Snapshoot</strong>{appVersion && <small className='settings-version'>v{appVersion}</small>}</div>
                 </div>
-                <SideBar />
+                <SideBar onSelectPage={selectPage} />
             </aside>
             <main className='settings-main'>
                 <div className='settings-titlebar' data-tauri-drag-region='true'>
-                    <CompactNavigation />
+                    <CompactNavigation onSelectPage={selectPage} />
                     {osType !== 'Darwin' && <WindowControl onClose={closeSettings} />}
                 </div>
                 <div key={pageName} className='settings-scroll'>
                     <div className='settings-content' data-page={pageName}>
-                        <h1 className='settings-heading'>{title}</h1>
+                        <h1 ref={headingRef} tabIndex={-1} className='settings-heading'>{title}</h1>
                         {page}
                     </div>
                 </div>

@@ -12,16 +12,16 @@ const gray = {
 
 // Both the window CSS and the component library use the same surface and action colors.
 const light = {
-    paper: '#f1f3f9', sidebar: '#eeeff8', panel: '#ffffff', well: '#f5f6fb', hover: '#e6e9f2',
-    text: '#1c2230', secondary: '#475267', muted: '#5e687a', faint: '#a1aabc',
-    line: '#e3e6ef', 'line-strong': '#c9cfdd', accent: '#1763d7', link: '#1258c0',
-    'on-accent': '#ffffff', 'accent-hover': '#1258c0', 'accent-soft': '#e5efff', focus: '#1763d7',
+    paper: '#f1f3f9', sidebar: '#f0f3f8', panel: '#ffffff', well: '#f0f3f8', hover: '#e3e9f3',
+    text: '#182338', secondary: '#3d4b63', muted: '#617089', faint: '#bcc7d7',
+    line: '#dfe5ef', 'line-strong': '#bcc7d7', accent: '#1763d7', action: '#1763d7', link: '#1555b4',
+    'on-accent': '#ffffff', 'accent-hover': '#1555b4', 'accent-soft': '#e5efff', focus: '#3b82f6',
 };
 const dark = {
-    paper: '#12141a', sidebar: '#181a22', panel: '#1c1f2a', well: '#232632', hover: '#2c303f',
-    text: '#eef0f8', secondary: '#c3cad9', muted: '#a3adc0', faint: '#737e92',
-    line: '#303543', 'line-strong': '#444c60', accent: '#4b8bf5', link: '#92b8ff',
-    'on-accent': '#0e192c', 'accent-hover': '#6ba0f8', 'accent-soft': '#273b5e', focus: '#8ab2ff',
+    paper: '#12161f', sidebar: '#18202c', panel: '#1d2532', well: '#263140', hover: '#303e51',
+    text: '#edf2fa', secondary: '#ccd6e6', muted: '#adbcd0', faint: '#4a596d',
+    line: '#313d4e', 'line-strong': '#4a596d', accent: '#77abff', action: '#295fba', link: '#88b3ff',
+    'on-accent': '#ffffff', 'accent-hover': '#346dcb', 'accent-soft': '#223b60', focus: '#88b3ff',
 };
 
 function semanticTheme(tokens, isDark) {
@@ -33,7 +33,7 @@ function semanticTheme(tokens, isDark) {
             background: tokens.paper, foreground: tokens.text, content1: tokens.panel, content2: tokens.well,
             content3: tokens.hover, content4: tokens['line-strong'], divider: tokens.line, focus: tokens.focus,
             default: { ...shades(gray), DEFAULT: tokens.hover, foreground: tokens.text },
-            primary: { ...shades(blue), DEFAULT: tokens.accent, foreground: tokens['on-accent'] },
+            primary: { ...shades(blue), DEFAULT: tokens.accent, foreground: isDark ? tokens.paper : tokens['on-accent'] },
             secondary: { DEFAULT: isDark ? '#c3b8ff' : '#6453ab', foreground: isDark ? '#231947' : '#fff' },
             success: { DEFAULT: isDark ? '#76d69c' : '#237c49', foreground: isDark ? '#103520' : '#fff' },
             warning: { DEFAULT: isDark ? '#ffcb77' : '#92600c', foreground: isDark ? '#372500' : '#fff' },

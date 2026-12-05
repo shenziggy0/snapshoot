@@ -614,6 +614,8 @@
         "annotate": {
             "ocr_overlay": "截图内转文字",
             "draw_tools": "标注工具",
+            "canvas": "截图标注画布",
+            "recall_toolbar": "右键或按 Tab 显示工具栏",
             "copy_text": "复制文字",
             "redact_preview": "确认打码",
             "redact_manual": "手工补遮",

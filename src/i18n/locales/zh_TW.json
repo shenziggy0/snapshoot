@@ -501,6 +501,8 @@
         "annotate": {
             "ocr_overlay": "截圖內轉文字",
             "draw_tools": "標註工具",
+            "canvas": "截圖標註畫布",
+            "recall_toolbar": "按右鍵或 Tab 顯示工具列",
             "copy_text": "複製文字"
         }
     }

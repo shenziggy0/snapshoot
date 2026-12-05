@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { placeResultPanel, placeToolbar } from './toolbarPlacement.js';
 
+test('a tall selection uses free space beside it before covering the image', () => {
+    const viewport = { w: 900, h: 620 };
+    const size = { w: 420, h: 90 };
+    const right = placeToolbar({ selection: { x: 0, y: 0, w: 450, h: 620 }, size, viewport });
+    const left = placeToolbar({ selection: { x: 450, y: 0, w: 450, h: 620 }, size, viewport });
+    assert.deepEqual(right, { left: 460, top: 265 });
+    assert.deepEqual(left, { left: 20, top: 265 });
+});
+
+test('a full-screen selection keeps the fallback toolbar inside the viewport', () => {
+    const viewport = { w: 900, h: 620 };
+    const size = { w: 420, h: 90 };
+    assert.deepEqual(placeToolbar({ selection: { x: 0, y: 0, ...viewport }, size, viewport }),
+        { left: 240, top: 520 });
+});
+
 for (const viewport of [{ w: 1440, h: 900 }, { w: 640, h: 480 }, { w: 375, h: 360 }]) {
     test(`panel and toolbar stay available at the edges of ${viewport.w} × ${viewport.h}`, () => {
         const tool = { w: Math.min(460, viewport.w - 16), h: viewport.w < 460 ? 94 : 48 };

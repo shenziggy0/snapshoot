@@ -504,6 +504,18 @@ pub fn screen_record_reveal_last(manager: State<'_, ScreenRecordManager>) -> Res
     platform::reveal(std::path::Path::new(&result.path))
 }
 #[tauri::command]
+pub fn screen_record_open_last(manager: State<'_, ScreenRecordManager>) -> Result<(), String> {
+    let result = screen_record_last_result(manager).ok_or("screen_record.no_result")?;
+    let path = std::path::absolute(result.path).map_err(|_| "record_history.open_failed")?;
+    if !path.is_file() {
+        return Err("record_history.file_missing".into());
+    }
+    open::that(&path).map_err(|error| {
+        log::warn!("open recording: {error}");
+        "record_history.open_failed".into()
+    })
+}
+#[tauri::command]
 pub fn screen_record_delete_last(manager: State<'_, ScreenRecordManager>) -> Result<(), String> {
     let mut last = manager.last.lock().unwrap();
     if let Some(result) = last.as_ref() {

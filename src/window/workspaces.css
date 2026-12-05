@@ -16,6 +16,8 @@
     gap: 6px;
     padding-inline: 16px 12px;
     user-select: none;
+    border-bottom: 1px solid var(--snap-line);
+    background: var(--snap-sidebar);
 }
 [data-platform='Darwin'] > .utility-bar { padding-inline-start: 80px; }
 .utility-bar h1 {
@@ -105,10 +107,14 @@
     grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
     flex: 1;
     min-height: 0;
-    gap: 12px;
-    padding: 0 12px 12px;
+    gap: 1px;
+    margin: 0 12px 12px;
+    border: 1px solid var(--snap-line);
+    border-radius: var(--snap-radius-panel);
+    background: var(--snap-line);
+    overflow: hidden;
 }
-.ocr-pane { display: flex; flex-direction: column; overflow: hidden; }
+.ocr-pane { display: flex; flex-direction: column; overflow: hidden; border-radius: 0; box-shadow: none; }
 .ocr-image-well {
     position: relative;
     flex: 1;
@@ -161,7 +167,7 @@
 }
 
 /* Source, language direction and each service stay independently addressable. */
-.translation-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+.translation-scroll { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 12px; }
 .translation-languages {
     display: grid;
     grid-template-columns: minmax(0,1fr) 40px minmax(0,1fr);
@@ -245,7 +251,7 @@
 .pin-heading h1 { flex: 1; min-width: 0; font-size: .95rem; font-weight: 650; }
 .pin-heading button { justify-content: center; min-width: 40px; padding-inline: 8px; border-radius: 999px; cursor: pointer; }
 .pin-original { color: var(--snap-link); font-size: .8125rem; background: var(--snap-accent-soft); }
-.pin-page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; margin-inline: 8px; border-radius: var(--snap-radius-control); background: var(--snap-panel); }
+.pin-page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; border-block: 1px solid var(--snap-line); background: var(--snap-panel); }
 .pin-page textarea { flex: 1; padding: 10px 12px; border-radius: inherit; }
 .pin-text, .pin-page > [role] { padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .pin-retry { margin-top: 6px; background: var(--snap-well); color: var(--snap-text); }
@@ -254,7 +260,7 @@
 
 /* File details and actions fit the native 380 × 220 result window. */
 .record-result { overflow-y: auto; }
-.record-result > .utility-bar { min-height: 46px; }
+.record-result > .utility-bar { min-height: 46px; margin-bottom: 9px; }
 .record-result > .utility-bar button { min-width: 40px; height: 40px; border-radius: 50%; }
 .record-result-details {
     display: grid; flex: none; grid-template-columns: 44px minmax(0,1fr); align-items: center; gap: 7px 12px;
@@ -270,12 +276,14 @@
 .record-clipboard[data-copied='false'] svg { color: var(--snap-danger); }
 .record-actions { display: flex; flex: none; align-items: center; gap: 6px; margin: auto 12px 10px; padding-top: 6px; }
 .record-actions .utility-primary { min-width: 0; }
+.record-actions button { flex: 0 1 auto; min-width: 0; white-space: normal; }
+.record-reveal { min-height: 40px; color: var(--snap-link); }
 .record-delete { min-height: 40px; border-radius: 999px; color: var(--snap-danger); }
 .record-result > [role='alert'], .record-result > [role='status'] { margin: 0; padding: 2px 14px; }
 
 .update-content {
-    flex: 1; min-height: 0; overflow: auto; margin: 0 16px; padding: clamp(15px, 3.5vw, 26px);
-    border-radius: var(--snap-radius-panel); background: var(--snap-panel); box-shadow: var(--snap-shadow-panel);
+    flex: 1; min-height: 0; overflow: auto; padding: clamp(15px, 4.5vw, 28px);
+    background: var(--snap-panel); border-bottom: 1px solid var(--snap-line);
     overflow-wrap: anywhere;
 }
 .update-app-icon { width: 48px; height: 48px; margin-bottom: 12px; }

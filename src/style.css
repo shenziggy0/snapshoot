@@ -11,7 +11,6 @@ html {
 :root {
     --snap-white: #fff;
     --snap-ink: #171a22;
-    --snap-action: var(--snap-accent);
     --snap-success: #22733f;
     --snap-toggle: #238446;
     --snap-danger: #b62b41;
@@ -23,12 +22,12 @@ html {
     --snap-shadow: 0 10px 28px rgb(29 43 74 / .15), 0 2px 5px rgb(29 43 74 / .08);
     --snap-filter: saturate(1.12) blur(18px);
     --snap-overlay: rgb(18 23 35 / .86);
-    --snap-radius-panel: 22px;
-    --snap-radius-group: 16px;
-    --snap-radius-control: 12px;
+    --snap-radius-panel: 14px;
+    --snap-radius-group: 12px;
+    --snap-radius-control: 9px;
     --snap-press: 120ms;
-    --snap-settle: 180ms;
-    --snap-ease: cubic-bezier(.2, .7, .2, 1);
+    --snap-settle: 240ms;
+    --snap-ease: cubic-bezier(.22, 1, .36, 1);
     --snap-spring: var(--snap-ease);
 }
 
@@ -38,8 +37,8 @@ html {
     --snap-success: #86daa8;
     --snap-toggle: #29844c;
     --snap-danger: #ff96a0;
-    --snap-glass-color: rgb(36 40 53 / .93);
-    --snap-glass-solid: #242835;
+    --snap-glass-color: rgb(29 37 50 / .94);
+    --snap-glass-solid: #1d2532;
     --snap-glass-edge: rgb(203 212 238 / .2);
     --snap-shine: rgb(255 255 255 / .09);
     --snap-shadow-panel: 0 2px 5px rgb(0 4 16 / .20), 0 8px 22px rgb(0 4 16 / .17);
@@ -76,8 +75,12 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']) { cursor: poi
 *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--snap-muted) 32%, transparent); border-radius: 8px; }
 
 @keyframes snap-rise {
-    from { opacity: 0; transform: translateY(4px); }
+    from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
+}
+@keyframes snap-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 @keyframes snap-pop {
     from { opacity: 0; transform: scale(.975); }

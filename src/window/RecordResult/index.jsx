@@ -1,4 +1,4 @@
-import { ClipboardCheck, ClipboardX, Film, FolderOpen, Trash2, X } from 'lucide-react';
+import { ClipboardCheck, ClipboardX, Film, FolderOpen, Play, Trash2, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api';
 import { listen } from '@tauri-apps/api/event';
@@ -80,6 +80,16 @@ export default function RecordResult() {
                         <Button
                             size='sm'
                             className='utility-primary'
+                            isDisabled={busy}
+                            onPress={() => action('open')}
+                            startContent={<Play size='1em' />}
+                        >
+                            {t('record_history.open')}
+                        </Button>
+                        <Button
+                            size='sm'
+                            variant='light'
+                            className='record-reveal'
                             isDisabled={busy}
                             onPress={() => action('reveal')}
                             startContent={<FolderOpen size="1em" />}

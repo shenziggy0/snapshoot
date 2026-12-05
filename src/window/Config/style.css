@@ -1,15 +1,15 @@
 .settings-shell {
-    display: grid; grid-template-columns: clamp(180px, 21vw, 224px) minmax(0, 1fr);
-    height: 100vh; padding: 12px; gap: 12px; overflow: hidden; color: var(--snap-text);
+    display: grid; grid-template-columns: clamp(170px, 20vw, 206px) minmax(0, 1fr);
+    height: 100vh; overflow: hidden; color: var(--snap-text);
     background: var(--snap-paper); font-size: .875rem; line-height: 1.45; user-select: none;
 }
 .settings-rail {
     display: flex; min-height: 0; flex-direction: column; background: var(--snap-sidebar);
-    border: 1px solid var(--snap-line); border-radius: var(--snap-radius-panel); box-shadow: var(--snap-shadow-panel);
+    border-inline-end: 1px solid var(--snap-line);
 }
 .settings-top-space { min-height: 11px; }
 .settings-shell[data-platform='Darwin'] .settings-top-space { min-height: 27px; }
-.settings-brand { display: flex; align-items: center; gap: 10px; padding: 9px 16px 22px; }
+.settings-brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 24px; }
 .settings-brand > * { pointer-events: none; }
 .settings-brand img { width: 37px; height: 37px; }
 .settings-brand strong { display: block; font-size: 1.06rem; line-height: 1.2; font-weight: 700; letter-spacing: -.025em; }
@@ -21,13 +21,11 @@
     display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 9px;
     border-radius: var(--snap-radius-control); color: var(--snap-secondary); overflow-wrap: anywhere;
 }
-.settings-nav-group .nav-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 8px; flex: none; background: var(--snap-panel); }
-.nav-icon:is([data-page='home'], [data-page='recent'], [data-page='record']) { color: var(--snap-link); }
-.nav-icon:is([data-page='recognize'], [data-page='translate']) { color: var(--snap-success); }
+.settings-nav-group .nav-icon { display: grid; place-items: center; width: 23px; height: 27px; flex: none; }
 .settings-nav-group svg, .settings-nav-menu svg { flex: none; stroke-width: 1.8; }
 .settings-nav-group a:hover, .settings-nav-menu [data-highlighted] { background: var(--snap-hover); }
 .settings-nav-group a.active { color: var(--snap-link); background: var(--snap-accent-soft); font-weight: 650; }
-.settings-nav-group a.active .nav-icon { background: var(--snap-action); color: var(--snap-on-accent); }
+.settings-nav-group a.active { box-shadow: inset 2px 0 var(--snap-accent); }
 .settings-nav-menu [data-state='checked'] { color: var(--snap-link); background: var(--snap-accent-soft); }
 .settings-nav-menu [role='option'][data-highlighted] { outline: 2px solid var(--snap-focus); outline-offset: -2px; }
 .settings-main { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; }
@@ -38,7 +36,26 @@
 .settings-nav-menu [role='option'] { cursor: pointer; font-size: .875rem; }
 .settings-nav-menu [role='option'] > :last-child:not([id]) { margin-inline-start: auto; }
 .settings-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.settings-content { width: 100%; max-width: 1040px; margin-inline: auto; padding: 10px clamp(14px, 2.6vw, 42px) 28px; }
+.settings-content { width: 100%; max-width: 1080px; margin-inline: auto; padding: 18px clamp(18px, 4vw, 52px) 30px; }
+@supports (view-transition-name: settings-page) {
+    :root:has(.settings-shell) { view-transition-name: none; }
+    .settings-scroll { view-transition-name: settings-page; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-group(settings-page) { animation: none; }
+    ::view-transition-old(settings-page) { animation: 200ms var(--snap-ease) both reverse snap-fade; }
+    ::view-transition-new(settings-page) { animation: 260ms var(--snap-ease) both snap-rise; }
+}
+@supports not (view-transition-name: settings-page) {
+    .settings-content:not([data-page='home']) { animation: snap-rise var(--snap-settle) var(--snap-ease); }
+    @media (prefers-reduced-motion: reduce) {
+        .settings-content:not([data-page='home']) { animation: 150ms ease-out both snap-fade !important; }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(settings-page) { animation: 150ms ease-out both reverse snap-fade !important; }
+    ::view-transition-new(settings-page) { animation: 150ms ease-out both snap-fade !important; }
+    .settings-nav-menu { animation: 150ms ease-out both snap-fade !important; }
+}
 .settings-section-title { display: block; margin: 23px 5px 8px; color: var(--snap-secondary); font-size: .85rem; font-weight: 610; }
 .settings-content .shadow-medium { background: var(--snap-panel); border: 1px solid var(--snap-line); border-radius: var(--snap-radius-group); color: var(--snap-text); box-shadow: none; }
 .settings-content .config-item:not(.hidden) { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

@@ -5779,6 +5779,7 @@ dependencies = [
  "mouse_position",
  "objc",
  "once_cell",
+ "open",
  "reqwest 0.12.9",
  "reqwest_dav",
  "screenshots",

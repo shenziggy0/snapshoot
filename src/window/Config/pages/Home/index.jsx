@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api';
-import { ArrowUpRight, ChevronRight, Image as ImageIcon, Images, Languages, Scan, Video } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Image as ImageIcon, Languages, Scan, Video } from 'lucide-react';
 import { useConfig } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
 import { openHistory } from '../../../../utils/history';
@@ -89,7 +89,7 @@ function Duration({ milliseconds }) {
     return <>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</>;
 }
 
-function RecentItem({ item, featured, onOpen }) {
+function RecentItem({ item, onOpen }) {
     const { t } = useTranslation();
     const { kind, date } = item;
     const { Icon, label } = ITEM_KINDS[kind];
@@ -97,19 +97,18 @@ function RecentItem({ item, featured, onOpen }) {
         : kind === 'recordings' ? item.path.split(/[\\/]/).pop() : item.text;
     const action = kind === 'captures' ? 'quick_access.edit' : kind === 'recordings' && item.exists ? 'record_history.open' : 'config.history.label';
     return (
-        <button type='button' className={featured ? 'home-feature' : 'home-recent-row'} data-kind={kind} onClick={() => onOpen(item)}>
+        <button type='button' className='home-recent-tile' data-kind={kind} onClick={() => onOpen(item)}>
             <span className='home-item-preview' data-kind={kind}>
                 {kind === 'captures' ? <CaptureThumb item={item} /> : <Icon aria-hidden='true' strokeWidth={1.45} />}
                 {kind === 'recordings' && <span className='record-duration'><Duration milliseconds={item.durationMs} /></span>}
             </span>
             <span className='home-item-details'>
-                <span className='home-item-kind'>{featured && kind === 'captures' && <Icon size={15} aria-hidden='true' />}{t(label)}</span>
+                <span className='home-item-kind'>{t(label)}</span>
                 <strong title={title}>{title}</strong>
                 {date && <time dateTime={date.toISOString()}>{date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</time>}
                 {kind === 'recordings' && !item.exists && <small className='home-file-missing'>{t('record_history.file_missing')}</small>}
-                {featured && <span className='home-item-open'>{t(action)}<ArrowUpRight size={14} /></span>}
+                <span className='home-item-open'>{t(action)}<ArrowUpRight size={14} /></span>
             </span>
-            {!featured && <ChevronRight size={16} className='row-chevron' aria-hidden='true' />}
         </button>
     );
 }
@@ -145,19 +144,13 @@ export default function Home() {
                 </header>
                 {errors.map((message) => <p key={message} className='home-error' role='alert'>{t(message)}</p>)}
                 {records.length > 0 ? (
-                    <div className='home-items'>
-                        <RecentItem item={records[0]} featured onOpen={openItem} />
-                        {records.length > 1 && (
-                            <ul className='home-recent-list'>
-                                {records.slice(1).map((item) => (
-                                    <li key={`${item.kind}:${item.id}`}><RecentItem item={item} onOpen={openItem} /></li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
+                    <ul className='home-items'>
+                        {records.map((item) => (
+                            <li key={`${item.kind}:${item.id}`}><RecentItem item={item} onOpen={openItem} /></li>
+                        ))}
+                    </ul>
                 ) : loading ? <p className='home-empty' role='status'>{t('recent.loading')}</p> : !errors.length && (
                     <div className='home-empty'>
-                        <span className='home-empty-icon'><Images size={32} strokeWidth={1.45} /></span>
                         <h3>{t('config.home.empty')}</h3>
                         <p>{t('config.home.empty_hint')}</p>
                     </div>

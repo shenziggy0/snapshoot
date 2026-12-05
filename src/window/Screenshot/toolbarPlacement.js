@@ -11,11 +11,26 @@ export function placeToolbar({ selection, size, viewport, margin = 8, gap = 10 }
     if (above >= margin) {
         return { left, top: above };
     }
+    const sideTop = restrict(selection.y + (selection.h - size.h) / 2, margin, viewport.h - size.h - margin);
+    const right = selection.x + selection.w + gap;
+    const leftSide = selection.x - gap - size.w;
+    if (size.h <= viewport.h - 2 * margin) {
+        if (right + size.w <= viewport.w - margin) return { left: right, top: sideTop };
+        if (leftSide >= margin) return { left: leftSide, top: sideTop };
+    }
     const top = Math.max(margin, Math.min(
         selection.y + selection.h - gap - size.h,
         viewport.h - size.h - margin
     ));
     return { left, top };
+}
+
+export function intersectRects(a, b) {
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    const w = Math.min(a.x + a.w, b.x + b.w) - x;
+    const h = Math.min(a.y + a.h, b.y + b.h) - y;
+    return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
 function restrict(value, min, max) {

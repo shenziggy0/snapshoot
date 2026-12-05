@@ -22,7 +22,7 @@ import { osType } from '../../utils/env';
 import InlineResultPanel from './InlineResultPanel';
 import CaptureToolbar from './Toolbar';
 import RecordControls from './RecordControls';
-import { placeToolbar } from './toolbarPlacement';
+import { intersectRects, placeToolbar } from './toolbarPlacement';
 import { observeOverlaySize } from './observeOverlaySize';
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
@@ -39,17 +39,6 @@ function normalize(rect) {
 
 function handleStyle(handle, rect) {
     const size = 8;
-    const x = { w: rect.x, e: rect.x + rect.w, n: rect.x + rect.w / 2, s: rect.x + rect.w / 2 }[
-        handle.includes('w')
-            ? 'w'
-            : handle.includes('e')
-              ? 'e'
-              : handle.includes('n') || handle.includes('s')
-                ? handle.includes('n')
-                    ? 'n'
-                    : 's'
-                : 'n'
-    ];
     let left = rect.x + rect.w / 2;
     let top = rect.y + rect.h / 2;
     if (handle.includes('w')) left = rect.x;
@@ -79,9 +68,9 @@ function resizeRect(origin, handle, dx, dy, bounds) {
         y += dy;
         h -= dy;
     }
-    let next = normalize({ x, y, w, h });
-    next.w = Math.max(8, next.w);
-    next.h = Math.max(8, next.h);
+    const next = normalize({ x, y, w, h });
+    next.w = Math.min(bounds.w, Math.max(8, next.w));
+    next.h = Math.min(bounds.h, Math.max(8, next.h));
     next.x = clamp(next.x, bounds.x, bounds.x + bounds.w - next.w);
     next.y = clamp(next.y, bounds.y, bounds.y + bounds.h - next.h);
     return next;
@@ -94,6 +83,9 @@ export default function Screenshot() {
     const sampleRef = useRef(null);
     const loupeRef = useRef(null);
     const toolbarRef = useRef(null);
+    const drawingAreaRef = useRef(null);
+    const toolbarApproach = useRef('idle');
+    const ignoreToolbarClick = useRef(false);
     const annotationInputRef = useRef(null);
     const imageRef = useRef(null);
     const selectionRef = useRef(null);
@@ -603,6 +595,7 @@ export default function Screenshot() {
         const onUp = (event) => {
             const drag = dragRef.current;
             if (!drag) {
+                trackToolbar(event);
                 return;
             }
             dragRef.current = null;
@@ -610,6 +603,7 @@ export default function Screenshot() {
                 const shape = draftRef.current;
                 draftRef.current = null;
                 setDraft(null);
+                trackToolbar(event);
                 if (!shape) {
                     return;
                 }
@@ -1119,6 +1113,12 @@ export default function Screenshot() {
                 return;
             }
             if (event.target.closest?.('[data-inline-result], input, textarea')) return;
+            if (event.key === 'Tab' && canYieldToolbar &&
+                (toolbarRef.current?.hasAttribute('inert') || event.target === drawingAreaRef.current)) {
+                event.preventDefault();
+                revealToolbar(true, event.shiftKey);
+                return;
+            }
             if (event.key === 'Enter' && event.target.closest?.('button')) return;
             if (recordRef.current) {
                 if (event.key === 'Escape' || event.key === 'Enter' || event.key.startsWith('Arrow')) {
@@ -1270,11 +1270,12 @@ export default function Screenshot() {
             return;
         }
         if (active === 'pen' || active === 'highlighter') {
-            setDraft({ type: active, points: [point], color: colorRef.current, strokeWidth: strokeRef.current });
+            draftRef.current = { type: active, points: [point], color: colorRef.current, strokeWidth: strokeRef.current };
+            setDraft(draftRef.current);
             dragRef.current = { kind: 'draw' };
             return;
         }
-        setDraft({
+        draftRef.current = {
             type: active,
             x: point.x,
             y: point.y,
@@ -1284,7 +1285,8 @@ export default function Screenshot() {
             y2: point.y,
             color: colorRef.current,
             strokeWidth: strokeRef.current,
-        });
+        };
+        setDraft(draftRef.current);
         dragRef.current = { kind: 'draw', x: point.x, y: point.y };
     };
 
@@ -1374,6 +1376,91 @@ export default function Screenshot() {
               viewport,
           })
         : undefined;
+    const toolbarOverlap = editing && toolbarPosition && intersectRects(selection, {
+        x: toolbarPosition.left, y: toolbarPosition.top, ...toolbarSize,
+    });
+    const canYieldToolbar = Boolean(toolbarOverlap && tool && !recordActive && !longCaptureActive &&
+        !longCaptureBusy && !redactPreview && !redactPending && intentRef.current !== 'record');
+
+    const setToolbarYielded = (yielded) => {
+        const bar = toolbarRef.current;
+        if (!bar || bar.hasAttribute('inert') === yielded) return;
+        if (yielded && bar.contains(document.activeElement)) drawingAreaRef.current?.focus({ preventScroll: true });
+        bar.toggleAttribute('data-inert-fallback', !('inert' in bar));
+        bar.toggleAttribute('inert', yielded);
+        if (yielded) bar.setAttribute('aria-hidden', 'true');
+        else bar.removeAttribute('aria-hidden');
+    };
+
+    useLayoutEffect(() => {
+        if (canYieldToolbar) return;
+        toolbarApproach.current = 'idle';
+        ignoreToolbarClick.current = false;
+        setToolbarYielded(false);
+    }, [canYieldToolbar]);
+
+    const revealToolbar = (keyboard, backwards = false) => {
+        toolbarApproach.current = keyboard ? 'keyboard' : 'recalled';
+        setToolbarYielded(false);
+        if (keyboard) {
+            const bar = toolbarRef.current;
+            const buttons = bar?.querySelectorAll('button:not(:disabled)');
+            const target = backwards
+                ? buttons?.[buttons.length - 1]
+                : bar?.querySelector('.snap-draw-tools [aria-pressed="true"]') ?? buttons?.[0];
+            target?.focus({ preventScroll: true });
+        }
+    };
+
+    const pointIn = (event, rect, pad = 0) => rect &&
+        event.clientX >= rect.x - pad && event.clientX < rect.x + rect.w + pad &&
+        event.clientY >= rect.y - pad && event.clientY < rect.y + rect.h + pad;
+
+    const trackToolbar = (event) => {
+        // Only a canvas approach hides the toolbar. An explicitly recalled toolbar stays usable.
+        if (!canYieldToolbar || textDraft || event.target.closest('[data-inline-result]')) return;
+        const bar = toolbarRef.current;
+        if (!bar) return;
+        const overToolbar = bar.contains(event.target);
+        const onCanvas = pointIn(event, selection) && !overToolbar;
+        const drawing = dragRef.current?.kind === 'draw';
+        if (toolbarApproach.current === 'recalled' && overToolbar) toolbarApproach.current = 'using-tools';
+        if (toolbarApproach.current === 'recalled' || toolbarApproach.current === 'keyboard') return;
+        if (bar.hasAttribute('inert')) {
+            // A wider recovery boundary avoids flicker around the toolbar edge.
+            if (drawing || pointIn(event, toolbarOverlap, 20)) return;
+            setToolbarYielded(false);
+        }
+        if (onCanvas) {
+            // Let the first move out of the controls reach the canvas before arming.
+            if (toolbarApproach.current !== 'canvas' && !drawing) {
+                toolbarApproach.current = 'canvas';
+                return;
+            }
+        } else if (!pointIn(event, selection) && !drawing) {
+            toolbarApproach.current = 'idle';
+        }
+        if ((drawing || toolbarApproach.current === 'canvas') && pointIn(event, toolbarOverlap, 8)) {
+            setToolbarYielded(true);
+        }
+    };
+
+    const onCaptureMouseDown = (event) => {
+        ignoreToolbarClick.current = false;
+        if (!canYieldToolbar || event.button !== 0 || textDraft) return;
+        const bar = toolbarRef.current;
+        if (bar?.contains(event.target) && pointIn(event, toolbarOverlap) &&
+            (toolbarApproach.current === 'canvas' || bar.hasAttribute('inert'))) {
+            // The browser chose the button before this event reached capture.
+            ignoreToolbarClick.current = true;
+            setToolbarYielded(true);
+            event.preventDefault();
+            startDraw(event);
+        } else if (drawingAreaRef.current?.contains(event.target)) {
+            toolbarApproach.current = 'canvas';
+            if (pointIn(event, toolbarOverlap, 8)) setToolbarYielded(true);
+        }
+    };
 
     useEffect(() => {
         if (!longCaptureActive || longCaptureFrozen || longCaptureBusy) {
@@ -1483,6 +1570,18 @@ export default function Screenshot() {
     return (
         <div
             className='snap-capture fixed inset-0 overflow-hidden bg-transparent text-white'
+            onMouseMoveCapture={(event) => {
+                trackToolbar(event);
+                if (pointIn(event, selection)) onDrawMove(event);
+            }}
+            onMouseDownCapture={onCaptureMouseDown}
+            onClickCapture={(event) => {
+                if (ignoreToolbarClick.current && event.detail > 0) {
+                    ignoreToolbarClick.current = false;
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            }}
             onMouseDown={(event) => {
                 if (!event.target.closest('button, input, textarea, summary')) event.preventDefault();
             }}
@@ -1557,13 +1656,21 @@ export default function Screenshot() {
             )}
             {selection && editing && !longCaptureActive && !recordActive && (
                 <div
-                    className={`absolute z-30 ${redactPreview ? 'cursor-crosshair overflow-hidden' : ''}`}
+                    ref={drawingAreaRef}
+                    role='group'
+                    aria-label={t('annotate.canvas')}
+                    tabIndex={-1}
+                    className={`absolute z-30 ${tool || redactPreview ? 'cursor-crosshair' : ''} ${redactPreview ? 'overflow-hidden' : ''}`}
                     style={{ left: selection.x, top: selection.y, width: selection.w, height: selection.h }}
                     onMouseDown={startDraw}
-                    onMouseMove={onDrawMove}
                     onMouseUp={onDrawUp}
+                    onContextMenu={(event) => {
+                        if (!canYieldToolbar || textDraft || dragRef.current) return;
+                        event.preventDefault();
+                        revealToolbar(false);
+                    }}
                 >
-                    {!redactPreview && HANDLES.map((handle) => (
+                    {!tool && !redactPreview && HANDLES.map((handle) => (
                         <div
                             key={handle}
                             className='absolute z-40 capture-handle'
@@ -1611,10 +1718,11 @@ export default function Screenshot() {
                             ref={annotationInputRef}
                             autoFocus
                             value={textDraft.value}
-                            className='absolute z-50 min-w-[4rem] border border-white/80 bg-black/40 px-1 text-white outline-none'
+                            className='absolute z-50 border border-white/80 bg-black/70 px-1 outline-none'
                             style={{
-                                left: textDraft.cssX - selection.x,
-                                top: textDraft.cssY - selection.y,
+                                width: Math.min(220, viewport.w),
+                                left: Math.min(textDraft.cssX, Math.max(0, viewport.w - 220)) - selection.x,
+                                top: Math.min(textDraft.cssY, Math.max(0, viewport.h - Math.ceil(fontSize * 1.5) - 2)) - selection.y,
                                 color,
                                 fontSize,
                             }}
@@ -1652,8 +1760,13 @@ export default function Screenshot() {
                 <div
                     ref={toolbarRef}
                     data-overlay-hit=''
-                    className='absolute z-40 w-max'
+                    className='capture-toolbar absolute z-40 w-max'
                     style={toolbarPosition}
+                    onBlur={(event) => {
+                        if (toolbarApproach.current === 'keyboard' && !event.currentTarget.contains(event.relatedTarget)) {
+                            toolbarApproach.current = 'idle';
+                        }
+                    }}
                 >
                     {recordActive ? (
                         <RecordControls
@@ -1684,6 +1797,7 @@ export default function Screenshot() {
                     ) : (
                         <CaptureToolbar
                             tool={tool}
+                            showRecallHint={canYieldToolbar}
                             setTool={setTool}
                             color={color}
                             setColor={setColor}
