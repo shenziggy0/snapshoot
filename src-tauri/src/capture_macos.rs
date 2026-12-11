@@ -285,6 +285,29 @@ pub fn cover_monitor(window: &tauri::Window, display_id: Option<u32>) -> bool {
     }
 }
 
+/// Keep the overlay above the menu bar and the Dock.
+///
+/// `tauri::Window::set_always_on_top(true)` maps to `NSFloatingWindowLevel`
+/// (3), which is *below* the menu bar (24) and the Dock (20). Calling it after
+/// `cover_monitor` silently demotes the overlay: the top strip still belongs to
+/// the system menu bar, so a selection can never start inside the menu bar and
+/// a full-screen drag always begins 34 points too low. Re-assert the
+/// screen-saver level on every reveal instead.
+pub fn raise_above_menu_bar(window: &tauri::Window) {
+    let Some(ns_window) = ns_window(window) else {
+        return;
+    };
+    unsafe {
+        // NSScreenSaverWindowLevel
+        let _: () = msg_send![ns_window, setLevel: 1000isize];
+        let behavior: usize = 1 | (1 << 4) | (1 << 6) | (1 << 8);
+        let _: () = msg_send![ns_window, setCollectionBehavior: behavior];
+        let _: () = msg_send![ns_window, setHidesOnDeactivate: NO];
+        let level: isize = msg_send![ns_window, level];
+        crate::image_io::diag_log("overlay_level", &format!("level={level}"));
+    }
+}
+
 pub fn order_out(window: &tauri::Window) {
     exclude_from_capture(window);
     let Some(ns_window) = ns_window(window) else {

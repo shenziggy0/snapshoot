@@ -397,6 +397,17 @@ pub fn recognize_window() {
     window.emit("new_image", "").unwrap();
 }
 
+/// The capture overlay must sit above the menu bar and the Dock, which is what
+/// `cover_monitor` sets. `set_always_on_top(true)` would demote it to
+/// `NSFloatingWindowLevel` (3) on macOS — below both of them — so the top strip
+/// would stay interactive as the system menu bar and could never be selected.
+fn keep_overlay_above_system_ui(window: &Window) {
+    #[cfg(target_os = "macos")]
+    crate::capture_macos::raise_above_menu_bar(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.set_always_on_top(true);
+}
+
 fn place_screenshot_window(window: &Window, target: Option<&crate::screenshot::CaptureTarget>) -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -757,7 +768,7 @@ fn screenshot_window_for_request(request_id: u64) -> Option<Window> {
         }
         #[cfg(target_os = "macos")]
         crate::capture_macos::set_window_alpha(&window, 0.0);
-        let _ = window.set_always_on_top(true);
+        keep_overlay_above_system_ui(&window);
         let _ = window.emit("screenshot-reload", request_id);
         arm_overlay_reveal_watchdog(request_id, window.clone());
         return Some(window);
@@ -801,7 +812,7 @@ fn arm_overlay_reveal_watchdog(request_id: u64, window: Window) {
             #[cfg(target_os = "macos")]
             crate::capture_macos::set_window_alpha(&shown, 1.0);
             let _ = shown.set_focus();
-            let _ = shown.set_always_on_top(true);
+            keep_overlay_above_system_ui(&shown);
             let _ = shown.set_ignore_cursor_events(false);
         });
     });
@@ -846,7 +857,7 @@ pub fn reveal_overlay(request_id: u64, image_loaded: bool) -> bool {
     crate::capture_macos::set_window_alpha(&window, 1.0);
     let _ = window.set_ignore_cursor_events(false);
     let _ = window.set_focus();
-    let _ = window.set_always_on_top(true);
+    keep_overlay_above_system_ui(&window);
     OVERLAY_FRAME_READY.store(image_loaded, Ordering::SeqCst);
     let completed = overlay_gate().complete(request_id);
     if completed {
