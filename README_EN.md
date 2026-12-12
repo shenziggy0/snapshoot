@@ -87,7 +87,7 @@ None of these three is on by default. They are only used if you select them your
 
 ## Build from source
 
-You can also build from source. You need Node.js 21, pnpm 9, and Rust stable.
+You can also build from source. You need Node.js 22, pnpm 9, and Rust stable.
 
 ```bash
 git clone https://github.com/shenziggy0/snapshoot.git

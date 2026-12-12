@@ -84,7 +84,7 @@ v1.2.1은 설치 파일 세 개를 제공합니다.
 
 ## 소스에서 빌드하기
 
-소스에서 직접 빌드할 수도 있습니다. Node.js 21, pnpm 9, Rust stable이 필요합니다.
+소스에서 직접 빌드할 수도 있습니다. Node.js 22, pnpm 9, Rust stable이 필요합니다.
 
 ```bash
 git clone https://github.com/shenziggy0/snapshoot.git

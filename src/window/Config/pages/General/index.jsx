@@ -1,6 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
 import AppearancePicker from './AppearancePicker';
-import { enable, isEnabled, disable } from 'tauri-plugin-autostart-api';
 import { DropdownTrigger } from '@nextui-org/react';
 import React, { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
@@ -76,7 +75,7 @@ export default function General() {
     };
 
     useEffect(() => {
-        isEnabled().then((v) => {
+        invoke('plugin:autostart|is_enabled').then((v) => {
             setAutoStart(v);
         });
         invoke('font_list').then((v) => {
@@ -115,11 +114,11 @@ export default function General() {
                             onValueChange={(v) => {
                                 setAutoStart(v);
                                 if (v) {
-                                    enable().then(() => {
+                                    invoke('plugin:autostart|enable').then(() => {
                                         info('Auto start enabled');
                                     });
                                 } else {
-                                    disable().then(() => {
+                                    invoke('plugin:autostart|disable').then(() => {
                                         info('Auto start disabled');
                                     });
                                 }

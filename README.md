@@ -85,7 +85,7 @@ Snapshoot 不提供自己的云端翻译或 OCR 服务。你在设置中选择�
 
 ## 从源码运行
 
-需要 Node.js 21、pnpm 9 和 Rust stable。
+需要 Node.js 22、pnpm 9 和 Rust stable。
 
 ```bash
 git clone https://github.com/shenziggy0/snapshoot.git

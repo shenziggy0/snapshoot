@@ -121,7 +121,7 @@ jobs:
             - name: Setup Nodejs
               uses: actions/setup-node@v4
               with:
-                  node-version: 21
+                  node-version: 22
             - name: Install Rust Stable
               uses: dtolnay/rust-toolchain@stable
             - name: install dependencies
@@ -132,7 +132,7 @@ jobs:
               with:
                   version: 9
             - name: Install Dependencies
-              run: pnpm install
+              run: pnpm install --frozen-lockfile
             - name: Build and Package
               run: |
                   pnpm tauri build --target ${{ matrix.target }} --bundles app
@@ -165,7 +165,7 @@ jobs:
             - name: Setup Nodejs
               uses: actions/setup-node@v4
               with:
-                  node-version: 21
+                  node-version: 22
             - name: Install Rust Stable
               uses: dtolnay/rust-toolchain@stable
             - name: install dependencies
@@ -177,7 +177,7 @@ jobs:
               with:
                   version: 9
             - name: Install Dependencies
-              run: pnpm install
+              run: pnpm install --frozen-lockfile
             - name: Build and Package
               run: |
                   pnpm tauri build -b nsis --target ${{ matrix.target }}
