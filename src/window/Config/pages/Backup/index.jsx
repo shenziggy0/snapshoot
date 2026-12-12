@@ -67,18 +67,20 @@ export default function Backup() {
                 if (aliyunAccessToken === '') {
                     toast.error(t('config.backup.aliyun_login_first'), { style: toastStyle });
                     setUploading(false);
+                    return;
                 } else {
                     result = aliyun.backup(aliyunAccessToken, fileName + '.zip');
                 }
                 break;
             default:
                 warn('Unknown backup type');
+                setUploading(false);
                 return;
         }
         result.then(
-            () => {
-                toast.success(t('config.backup.backup_success'), { style: toastStyle });
+            (completed) => {
                 setUploading(false);
+                if (completed !== false) toast.success(t('config.backup.backup_success'), { style: toastStyle });
             },
             (e) => {
                 toast.error(e.toString(), { style: toastStyle });
@@ -94,8 +96,8 @@ export default function Backup() {
                 break;
             case 'local':
                 local.get().then(
-                    () => {
-                        toast.success(t('config.backup.load_success'), { style: toastStyle });
+                    (completed) => {
+                        if (completed) toast.success(t('config.backup.load_success'), { style: toastStyle });
                     },
                     (e) => {
                         toast.error(e.toString(), { style: toastStyle });

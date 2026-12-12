@@ -155,10 +155,36 @@ pub(super) struct RecordOptions {
     pub path: PathBuf,
 }
 
+#[derive(Clone, Serialize)]
+pub struct SavedRecording {
+    id: u64,
+    #[serde(flatten)]
+    result: RecordResult,
+}
+
+fn matching_recording(last: &Option<SavedRecording>, id: u64) -> Result<&RecordResult, String> {
+    last.as_ref()
+        .filter(|saved| saved.id == id)
+        .map(|saved| &saved.result)
+        .ok_or_else(|| "screen_record.no_result".into())
+}
+
+fn delete_recording(last: &mut Option<SavedRecording>, id: u64) -> Result<String, String> {
+    // 在同一把锁内校验录制编号和删除文件，旧窗口的延迟请求不能作用于下一段录屏。
+    let path = matching_recording(last, id)?.path.clone();
+    match std::fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(DISK_FAILED.into()),
+    }
+    *last = None;
+    Ok(path)
+}
+
 #[derive(Default)]
 pub struct ScreenRecordManager {
     active: Mutex<Option<platform::Recorder>>,
-    last: Mutex<Option<RecordResult>>,
+    last: Mutex<Option<SavedRecording>>,
     history_save_failed: AtomicBool,
     generation: AtomicU64,
     closing: AtomicBool,
@@ -315,8 +341,7 @@ impl ScreenRecordManager {
                 let status = recorder.status();
                 self.generation.fetch_add(1, Ordering::SeqCst);
                 *active = Some(recorder);
-                // Close the previous result so its delayed timer or delete
-                // action cannot race the result of this new recording.
+                *self.last.lock().unwrap() = None;
                 if let Some(window) = APP.get().and_then(|app| app.get_window("record_result")) {
                     let _ = window.close();
                 }
@@ -355,6 +380,7 @@ impl ScreenRecordManager {
     fn stop(&self) -> Result<RecordResult, String> {
         let mut active = self.active.lock().unwrap();
         let recorder = active.as_mut().ok_or("screen_record.not_running")?;
+        let id = self.generation.load(Ordering::SeqCst);
         let result = recorder.stop();
         self.closing.store(true, Ordering::SeqCst);
         *active = None;
@@ -378,7 +404,10 @@ impl ScreenRecordManager {
         let clipboard_ok = copied.is_ok();
         result.clipboard_copied = clipboard_ok;
         self.history_save_failed.store(history::add(&result).is_err(), Ordering::SeqCst);
-        *self.last.lock().unwrap() = Some(result.clone());
+        *self.last.lock().unwrap() = Some(SavedRecording {
+            id,
+            result: result.clone(),
+        });
         if let Some(app) = APP.get() {
             let _ = app.emit_all("record-history-changed", ());
         }
@@ -489,7 +518,7 @@ pub fn screen_record_cancel(manager: State<'_, ScreenRecordManager>) -> Result<(
     manager.cancel()
 }
 #[tauri::command]
-pub fn screen_record_last_result(manager: State<'_, ScreenRecordManager>) -> Option<RecordResult> {
+pub fn screen_record_last_result(manager: State<'_, ScreenRecordManager>) -> Option<SavedRecording> {
     manager.last.lock().unwrap().clone()
 }
 
@@ -498,15 +527,22 @@ pub fn screen_record_history_save_failed(manager: State<'_, ScreenRecordManager>
     manager.history_save_failed.load(Ordering::SeqCst)
 }
 #[tauri::command]
-pub fn screen_record_reveal_last(manager: State<'_, ScreenRecordManager>) -> Result<(), String> {
+pub fn screen_record_reveal_last(
+    manager: State<'_, ScreenRecordManager>,
+    id: u64,
+) -> Result<(), String> {
     let last = manager.last.lock().unwrap();
-    let result = last.as_ref().ok_or("screen_record.no_result")?;
+    let result = matching_recording(&last, id)?;
     platform::reveal(std::path::Path::new(&result.path))
 }
 #[tauri::command]
-pub fn screen_record_open_last(manager: State<'_, ScreenRecordManager>) -> Result<(), String> {
-    let result = screen_record_last_result(manager).ok_or("screen_record.no_result")?;
-    let path = std::path::absolute(result.path).map_err(|_| "record_history.open_failed")?;
+pub fn screen_record_open_last(
+    manager: State<'_, ScreenRecordManager>,
+    id: u64,
+) -> Result<(), String> {
+    let last = manager.last.lock().unwrap();
+    let result = matching_recording(&last, id)?;
+    let path = std::path::absolute(&result.path).map_err(|_| "record_history.open_failed")?;
     if !path.is_file() {
         return Err("record_history.file_missing".into());
     }
@@ -516,20 +552,15 @@ pub fn screen_record_open_last(manager: State<'_, ScreenRecordManager>) -> Resul
     })
 }
 #[tauri::command]
-pub fn screen_record_delete_last(manager: State<'_, ScreenRecordManager>) -> Result<(), String> {
-    let mut last = manager.last.lock().unwrap();
-    if let Some(result) = last.as_ref() {
-        match std::fs::remove_file(&result.path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(DISK_FAILED.into()),
-        }
-        let _ = history::forget_file(&result.path);
-        if let Some(app) = APP.get() {
-            let _ = app.emit_all("record-history-changed", ());
-        }
+pub fn screen_record_delete_last(
+    manager: State<'_, ScreenRecordManager>,
+    id: u64,
+) -> Result<(), String> {
+    let path = delete_recording(&mut manager.last.lock().unwrap(), id)?;
+    let _ = history::forget_file(&path);
+    if let Some(app) = APP.get() {
+        let _ = app.emit_all("record-history-changed", ());
     }
-    *last = None;
     Ok(())
 }
 
@@ -569,6 +600,39 @@ pub fn compute_bitrate(width: u32, height: u32, fps: u32, quality: &str) -> u32 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_recording_actions_cannot_target_the_next_video() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("Snapshoot.mp4");
+        let saved = |id| SavedRecording {
+            id,
+            result: RecordResult {
+                path: path.to_str().unwrap().to_owned(),
+                width: 320,
+                height: 240,
+                fps: 30,
+                duration_ms: 3000,
+                size_bytes: 9,
+                clipboard_copied: false,
+            },
+        };
+        std::fs::write(&path, b"recording").unwrap();
+        let mut last = Some(saved(1));
+        let first = serde_json::to_value(&last).unwrap();
+        let stale_id = first["id"].as_u64().unwrap();
+        assert_eq!(first["path"], path.to_str().unwrap());
+        // 即使用户已移走前一段视频、新录屏复用了文件名，编号仍能区分。
+        std::fs::rename(&path, directory.path().join("first.mp4")).unwrap();
+        std::fs::write(&path, b"recording 2").unwrap();
+        last = Some(saved(2));
+        assert!(matching_recording(&last, stale_id).is_err());
+        assert!(delete_recording(&mut last, stale_id).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"recording 2");
+        assert_eq!(delete_recording(&mut last, 2).unwrap(), path.to_str().unwrap());
+        assert!(!path.exists());
+        assert!(last.is_none());
+    }
 
     #[test]
     fn compute_output_size_cases() {

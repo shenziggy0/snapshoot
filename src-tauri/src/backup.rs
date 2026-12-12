@@ -1,14 +1,19 @@
 use crate::error::Error;
-use dirs::config_dir;
 use reqwest_dav::{Auth, ClientBuilder, Depth};
+use restore::restore_archive;
 use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions, Connection};
 use std::fs::File;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
+use tokio::io::AsyncWriteExt;
 use walkdir::WalkDir;
 use zip::read::ZipArchive;
 use zip::write::SimpleFileOptions;
+
+mod restore;
+
+static BACKUP_ACCESS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn app_config_dir(app: &tauri::AppHandle) -> io::Result<PathBuf> {
     app.path_resolver()
@@ -35,6 +40,7 @@ async fn snapshot_history(source: &Path, destination: &Path) -> Result<(), Error
 }
 
 async fn build_backup(config_dir: &Path, output_dir: &Path) -> Result<NamedTempFile, Error> {
+    let _guard = BACKUP_ACCESS.lock().await;
     let source = config_dir.join("history.db");
     let snapshot_dir = if source.try_exists()? {
         let directory = tempfile::tempdir()?;
@@ -62,7 +68,7 @@ async fn build_backup(config_dir: &Path, output_dir: &Path) -> Result<NamedTempF
     if plugins.try_exists()? {
         for entry in WalkDir::new(plugins) {
             let entry = entry?;
-            if entry.path().is_file() {
+            if entry.file_type().is_file() {
                 if entry.path().canonicalize()? == archive_path {
                     continue;
                 }
@@ -82,6 +88,57 @@ async fn build_backup(config_dir: &Path, output_dir: &Path) -> Result<NamedTempF
     Ok(archive)
 }
 
+// 两个云端共用同一传输路径，始终用临时归档，按块读写。
+async fn transfer(
+    config: &Path,
+    operate: &str,
+    url: &str,
+    auth: Option<(&str, &str)>,
+) -> Result<String, Error> {
+    let client = reqwest::Client::new();
+    let mut request = match operate {
+        "put" => client.put(url),
+        "get" => client.get(url),
+        _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, "未知备份操作").into()),
+    };
+    if let Some((username, password)) = auth {
+        request = request.basic_auth(username, Some(password));
+    }
+    let archive;
+    if operate == "put" {
+        archive = build_backup(config, config).await?.into_temp_path();
+        let source = tokio::fs::File::open(&archive).await?;
+        request = request
+            .header(
+                reqwest::header::CONTENT_LENGTH,
+                source.metadata().await?.len(),
+            )
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(source);
+    }
+    // 签名下载地址中含临时凭据，避免把 URL 写入错误提示。
+    let mut response = request.send().await.map_err(reqwest::Error::without_url)?;
+    let status = response.status();
+    if !status.is_success() || status == reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(io::Error::other(format!("云端备份请求失败（HTTP {status}）")).into());
+    }
+    if operate == "get" {
+        let (file, path) = NamedTempFile::new_in(config)?.into_parts();
+        let mut destination = tokio::fs::File::from_std(file);
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(reqwest::Error::without_url)?
+        {
+            destination.write_all(&chunk).await?;
+        }
+        destination.flush().await?;
+        drop(destination);
+        restore_archive(config, File::open(&path)?).await?;
+    }
+    Ok(String::new())
+}
+
 #[tauri::command(async)]
 pub async fn webdav(
     app: tauri::AppHandle,
@@ -91,57 +148,41 @@ pub async fn webdav(
     password: String,
     name: Option<String>,
 ) -> Result<String, Error> {
-    // build a client
+    let base = format!("{}/snapshoot", url.trim_end_matches('/'));
     let client = ClientBuilder::new()
-        .set_host(url.clone())
+        .set_host(base.clone())
         .set_auth(Auth::Basic(username.clone(), password.clone()))
         .build()?;
-    client.mkcol("/snapshoot").await.unwrap_or_default();
-    let client = ClientBuilder::new()
-        .set_host(format!("{}/snapshoot", url.trim_end_matches("/")))
-        .set_auth(Auth::Basic(username, password))
-        .build()?;
-    match operate {
-        "list" => {
-            let res = client.list("/", Depth::Number(1)).await?;
-            let result = serde_json::to_string(&res)?;
-            Ok(result)
+    if matches!(operate, "put" | "list") {
+        let response = client.mkcol_raw("/").await?;
+        // WebDAV 对已存在的集合返回 405。
+        if !response.status().is_success() && response.status().as_u16() != 405 {
+            return Err(io::Error::other(format!(
+                "创建备份目录失败（HTTP {}）",
+                response.status()
+            ))
+            .into());
         }
-        "get" => {
-            let res = client.get(&format!("/{}", name.unwrap())).await?;
-            let data = res.bytes().await?;
-            let mut config_dir_path = config_dir().unwrap();
-            config_dir_path = config_dir_path.join("top.shenziggy.snapshoot");
-            let zip_path = config_dir_path.join("archive.zip");
-
-            let mut zip_file = std::fs::File::create(&zip_path)?;
-            zip_file.write_all(&data)?;
-            let mut zip_file = std::fs::File::open(&zip_path)?;
-            let mut zip = ZipArchive::new(&mut zip_file)?;
-            zip.extract(config_dir_path)?;
-            Ok("".to_string())
-        }
-        "put" => {
-            let name = name.ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidInput, "缺少 WebDAV 备份文件名")
-            })?;
-            let config_dir = app_config_dir(&app)?;
-            let archive = build_backup(&config_dir, &config_dir)
-                .await?
-                .into_temp_path();
-            let data = std::fs::read(&archive)?;
-            client.put(&format!("/{name}"), data).await?;
-            Ok(String::new())
-        }
-
-        "delete" => match client.delete(&format!("/{}", name.unwrap())).await {
-            Ok(()) => Ok("".to_string()),
-            Err(e) => Err(Error::Error(format!("WebDav Delete Error: {}", e).into())),
-        },
-        _ => Err(Error::Error(
-            format!("WebDav Operate Error: {}", operate).into(),
-        )),
     }
+    if operate == "list" {
+        return Ok(serde_json::to_string(
+            &client.list("/", Depth::Number(1)).await?,
+        )?);
+    }
+    let name = name
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "缺少 WebDAV 备份文件名"))?;
+    if operate == "delete" {
+        client.delete(&name).await?;
+        return Ok(String::new());
+    }
+    transfer(
+        &app_config_dir(&app)?,
+        operate,
+        &format!("{base}/{name}"),
+        Some((&username, &password)),
+    )
+    .await
 }
 
 #[tauri::command(async)]
@@ -163,13 +204,8 @@ pub async fn local(app: tauri::AppHandle, operate: &str, path: String) -> Result
             Ok(String::new())
         }
         "get" => {
-            let mut config_dir_path = config_dir().unwrap();
-            config_dir_path = config_dir_path.join("top.shenziggy.snapshoot");
-
-            let mut zip_file = std::fs::File::open(&path)?;
-            let mut zip = ZipArchive::new(&mut zip_file)?;
-            zip.extract(config_dir_path)?;
-            Ok("".to_string())
+            restore_archive(&app_config_dir(&app)?, File::open(path)?).await?;
+            Ok(String::new())
         }
         _ => Err(Error::Error(
             format!("Local Operate Error: {}", operate).into(),
@@ -178,35 +214,8 @@ pub async fn local(app: tauri::AppHandle, operate: &str, path: String) -> Result
 }
 
 #[tauri::command(async)]
-pub async fn aliyun(operate: &str, path: String, url: String) -> Result<String, Error> {
-    match operate {
-        "put" => {
-            reqwest::Client::new()
-                .put(&url)
-                .body(std::fs::read(&path)?)
-                .send()
-                .await?
-                .error_for_status()?;
-            Ok("".to_string())
-        }
-        "get" => {
-            let res = reqwest::Client::new().get(&url).send().await?;
-            let data = res.bytes().await?;
-            let mut config_dir_path = config_dir().unwrap();
-            config_dir_path = config_dir_path.join("top.shenziggy.snapshoot");
-            let zip_path = config_dir_path.join("archive.zip");
-
-            let mut zip_file = std::fs::File::create(&zip_path)?;
-            zip_file.write_all(&data)?;
-            let mut zip_file = std::fs::File::open(&zip_path)?;
-            let mut zip = ZipArchive::new(&mut zip_file)?;
-            zip.extract(config_dir_path)?;
-            Ok("".to_string())
-        }
-        _ => Err(Error::Error(
-            format!("Local Operate Error: {}", operate).into(),
-        )),
-    }
+pub async fn aliyun(app: tauri::AppHandle, operate: &str, url: String) -> Result<String, Error> {
+    transfer(&app_config_dir(&app)?, operate, &url, None).await
 }
 
 #[cfg(test)]

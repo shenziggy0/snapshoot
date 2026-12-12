@@ -718,6 +718,7 @@
             "disk_write_failed": "无法写入视频，请检查保存目录和磁盘空间。",
             "invalid_region": "请在同一显示器内选择至少 2 × 2 物理像素的区域。",
             "not_running": "当前没有进行中的录屏。",
+            "confirm_delete": "确定永久删除此录屏文件吗？\n{{path}}",
             "no_result": "视频文件已不存在。",
             "clipboard_failed": "视频已保存，但未能复制到剪贴板。"
         },

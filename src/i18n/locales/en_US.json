@@ -718,6 +718,7 @@
             "disk_write_failed": "Unable to write the video. Check the folder and free disk space.",
             "invalid_region": "Select a region of at least 2 × 2 physical pixels within one display.",
             "not_running": "No active recording.",
+            "confirm_delete": "Permanently delete this recording?\n{{path}}",
             "no_result": "The video file is no longer available.",
             "clipboard_failed": "Video saved; clipboard copy failed."
         },

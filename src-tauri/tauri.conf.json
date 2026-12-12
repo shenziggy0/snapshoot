@@ -60,6 +60,7 @@
                 ]
             },
             "dialog": {
+                "confirm": true,
                 "open": true,
                 "save": true
             }
