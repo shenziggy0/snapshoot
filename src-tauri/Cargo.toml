@@ -19,7 +19,7 @@ cc = "1.1.31"
 
 [dependencies]
 
-tauri = { version = "1.8", features = [ "macos-private-api", "dialog-save", "dialog-open", "dialog-confirm", "fs-exists", "fs-read-dir", "fs-read-file", "fs-remove-dir", "protocol-asset", "shell-open", "clipboard-all", "os-all", "http-request", "http-multipart", "notification-all", "global-shortcut-all", "window-all", "path-all", "system-tray", "devtools"] }
+tauri = { version = "1.8", features = [ "macos-private-api", "dialog-save", "dialog-open", "dialog-confirm", "fs-exists", "fs-read-dir", "fs-read-file", "protocol-asset", "shell-open", "clipboard-write-text", "os-all", "http-request", "http-multipart", "notification-all", "global-shortcut-all", "window-close", "window-minimize", "window-maximize", "window-unmaximize", "window-show", "window-hide", "window-set-always-on-top", "window-set-size", "window-set-position", "window-set-focus", "window-start-dragging", "path-all", "system-tray", "devtools"] }
 tauri-plugin-single-instance = { git = "https://github.com/tauri-apps/plugins-workspace", branch = "v1" }
 tauri-plugin-autostart = { git = "https://github.com/tauri-apps/plugins-workspace", branch = "v1" }
 tauri-plugin-fs-watch = { git = "https://github.com/tauri-apps/plugins-workspace", branch = "v1" }

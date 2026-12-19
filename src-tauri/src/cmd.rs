@@ -184,6 +184,41 @@ pub fn install_plugin(path_list: Vec<String>) -> Result<i32, Error> {
     Ok(success_count)
 }
 
+fn checked_plugin_dir(plugin_type: &str, plugin_name: &str) -> Result<std::path::PathBuf, Error> {
+    const PLUGIN_TYPES: [&str; 4] = ["translate", "recognize", "tts", "collection"];
+    if !PLUGIN_TYPES.contains(&plugin_type) {
+        return Err(Error::Error("invalid plugin type".into()));
+    }
+    if !plugin_name.starts_with("plugin")
+        || plugin_name.contains(['/', '\\'])
+        || plugin_name.split(['/', '\\']).any(|part| part == "..")
+    {
+        return Err(Error::Error("plugin path escapes its directory".into()));
+    }
+    let config_path = dirs::config_dir().unwrap();
+    let config_path = config_path.join(APP.get().unwrap().config().tauri.bundle.identifier.clone());
+    let plugins_root = config_path
+        .join("plugins")
+        .canonicalize()
+        .map_err(|_| Error::Error("plugin directory is missing".into()))?;
+    let plugin_path = plugins_root
+        .join(plugin_type)
+        .join(plugin_name)
+        .canonicalize()
+        .map_err(|_| Error::Error("plugin directory is missing".into()))?;
+    if !plugin_path.starts_with(&plugins_root) {
+        return Err(Error::Error("plugin path escapes its directory".into()));
+    }
+    Ok(plugin_path)
+}
+
+#[tauri::command]
+pub fn uninstall_plugin(plugin_type: String, plugin_name: String) -> Result<(), Error> {
+    let plugin_root = checked_plugin_dir(&plugin_type, &plugin_name)?;
+    std::fs::remove_dir_all(plugin_root)?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn run_binary(
     plugin_type: String,
@@ -195,20 +230,7 @@ pub fn run_binary(
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
-    if plugin_type.contains(['/', '\\'])
-        || plugin_name.contains(['/', '\\'])
-        || plugin_type.split(['/', '\\']).any(|part| part == "..")
-        || plugin_name.split(['/', '\\']).any(|part| part == "..")
-    {
-        return Err(Error::Error("plugin path escapes its directory".into()));
-    }
-    let config_path = dirs::config_dir().unwrap();
-    let config_path = config_path.join(APP.get().unwrap().config().tauri.bundle.identifier.clone());
-    let config_path = config_path.join("plugins");
-    let plugin_path = config_path.join(&plugin_type).join(&plugin_name);
-    let plugin_root = plugin_path
-        .canonicalize()
-        .map_err(|_| Error::Error("plugin directory is missing".into()))?;
+    let plugin_root = checked_plugin_dir(&plugin_type, &plugin_name)?;
     let requested = std::path::Path::new(&cmd_name);
     if requested
         .components()

@@ -5,7 +5,7 @@ import { DropdownMenu } from '@nextui-org/react';
 import { DropdownItem } from '@nextui-org/react';
 import { Dropdown } from '@nextui-org/react';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
+import { openHttpUrl } from '../../../../../utils/open_http';
 import React from 'react';
 
 import { useConfig } from '../../../../../hooks';
@@ -21,7 +21,7 @@ export function PluginConfig(props) {
                 <h3 className='my-auto select-none cursor-default'>{t('config.service.homepage')}</h3>
                 <Button
                     onPress={() => {
-                        open(pluginList[name].homepage);
+                        openHttpUrl(pluginList[name].homepage);
                     }}
                 >
                     {t('config.service.homepage')}
