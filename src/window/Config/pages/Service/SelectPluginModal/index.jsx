@@ -1,7 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button } from '@nextui-org/react';
-import { removeDir, BaseDirectory } from '@tauri-apps/api/fs';
-import { open as openInBrowser } from '@tauri-apps/api/shell';
+import { openHttpUrl } from '../../../../../utils/open_http';
 import toast from 'react-hot-toast';
 import Toaster from '../../../../../components/Toaster';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +35,7 @@ export default function SelectPluginModal(props) {
                                     fullWidth
                                     variant='flat'
                                     onPress={() => {
-                                        openInBrowser('http://pot-app.com/plugin.html');
+                                        openHttpUrl('http://pot-app.com/plugin.html');
                                     }}
                                 >
                                     <div className='w-full'>{t('config.service.view_plugin_list')}</div>
@@ -70,9 +69,9 @@ export default function SelectPluginModal(props) {
                                             color='danger'
                                             variant='flat'
                                             onPress={() => {
-                                                removeDir(`plugins/${pluginType}/${x}`, {
-                                                    dir: BaseDirectory.AppConfig,
-                                                    recursive: true,
+                                                invoke('uninstall_plugin', {
+                                                    pluginType,
+                                                    pluginName: x,
                                                 }).then(
                                                     (v) => {
                                                         toast.success(t('config.service.uninstall_success'), {

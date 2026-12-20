@@ -219,6 +219,7 @@ fn main() {
             webdav,
             local,
             install_plugin,
+            uninstall_plugin,
             font_list,
             aliyun,
             annotate::annotate_source_image,
