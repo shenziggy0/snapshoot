@@ -101,8 +101,7 @@ export default function ControlArea(props) {
                                 setLanguage(key);
                             }}
                         >
-                            <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
-                            {languageList.map((name) => {
+                            {['auto', ...languageList].map((name) => {
                                 return <DropdownItem key={name}>{t(`languages.${name}`)}</DropdownItem>;
                             })}
                         </DropdownMenu>

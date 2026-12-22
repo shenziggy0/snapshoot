@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as Select from '@radix-ui/react-select';
 import { AudioLines, Check, ChevronDown, Cloud, House, Images, Info, Keyboard, Languages, PanelLeft, ScanText, Settings2, Video } from 'lucide-react';
 
+/** @type {Array<[string, Array<[string, typeof House]>]>} */
 const sections = [
     ['workspace', [
         ['home', House], ['recent', Images],

@@ -691,6 +691,7 @@ pub(crate) fn overlay_watchdog_used() -> bool {
 fn begin_overlay_request() -> Option<u64> {
     let request_id = overlay_gate().begin();
     if request_id.is_some() {
+        crate::capture_source::clear();
         OVERLAY_FRAME_READY.store(false, Ordering::SeqCst);
         OVERLAY_WATCHDOG_USED.store(false, Ordering::SeqCst);
     }
@@ -869,6 +870,7 @@ pub fn reveal_overlay(request_id: u64, image_loaded: bool) -> bool {
 #[tauri::command]
 pub fn hide_screenshot_window() {
     overlay_gate().cancel();
+    crate::capture_source::clear();
     OVERLAY_FRAME_READY.store(false, Ordering::SeqCst);
     OVERLAY_WATCHDOG_USED.store(false, Ordering::SeqCst);
     crate::long_screenshot::abandon_active();
@@ -967,11 +969,12 @@ pub fn show_quick_ocr_feedback(
     }
 }
 
-pub(crate) fn open_edit_overlay(path: &std::path::Path) -> Option<Window> {
+pub(crate) fn open_edit_overlay(path: &std::path::Path, source: String) -> Option<Window> {
     if crate::long_screenshot::is_active() {
         return None;
     }
     let request_id = begin_overlay_request()?;
+    crate::capture_source::inherit(request_id, source);
     crate::screenshot::prepare_edit_image(path);
     screenshot_window_for_request(request_id)
 }
@@ -1039,10 +1042,7 @@ pub(crate) fn open_frozen_overlay_with_region(
             // only runs when a new capture replaces a visible frozen frame.
             std::thread::sleep(std::time::Duration::from_millis(32));
         }
-        let result = match region {
-            Some(region) => crate::screenshot::capture_overlay_region(Some(region)),
-            None => crate::screenshot::capture_for_overlay(),
-        };
+        let result = crate::screenshot::capture_overlay_region(region, request_id);
         crate::image_io::diag_log(
             "overlay_capture",
             &format!(
@@ -1320,7 +1320,7 @@ pub(crate) fn record_result_window(clipboard_ok: bool) {
     let monitor = monitor_at_mouse();
     let scale = monitor.scale_factor();
     let width = 380.0;
-    let height = 220.0;
+    let height = 300.0;
     let _ = window.set_size(tauri::LogicalSize::new(width, height));
     let _ = window.set_resizable(false);
     let _ = window.set_always_on_top(true);

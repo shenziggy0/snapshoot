@@ -201,6 +201,13 @@
             "history": {
                 "label": "היסטוריה",
                 "title": "היסטוריה"
+            },
+            "home": {
+                "record": "הקלטת מסך",
+                "view_all": "הצגת הכול"
+            },
+            "record": {
+                "begin": "התחלת הקלטה"
             }
         },
         "updater": {
@@ -403,6 +410,23 @@
             "copy_img": "העתק תמונה",
             "recognize": "זהה",
             "copy_text": "העתק"
+        },
+        "recent": {
+            "screenshots": "צילומי מסך"
+        },
+        "screen_record": {
+            "stop": "עצירה",
+            "cancel": "מחיקה"
+        },
+        "annotate": {
+            "redact_copy": "הסתרה והעתקה",
+            "ocr_overlay": "חילוץ טקסט"
+        },
+        "capture": {
+            "start": "צילום מסך"
+        },
+        "quick_access": {
+            "share": "שיתוף קישור"
         }
     }
 }

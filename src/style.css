@@ -109,3 +109,11 @@ button:not(:disabled), [role='button']:not([aria-disabled='true']) { cursor: poi
 
 [data-slot='content']:has([role='menu'], [role='listbox']) :is([role='menuitem'], [role='menuitemradio'], [role='option']) { color: var(--snap-text); }
 [data-slot='content']:has([role='menu'], [role='listbox']) [data-selected='true'] { color: var(--snap-link); background-color: var(--snap-accent-soft); }
+
+.share-preview { margin: auto; width: min(420px, 96vw); max-height: 96vh; overflow: auto; padding: 12px; font-size: .82rem; background: var(--snap-panel); color: var(--snap-text); border-radius: 12px; }
+.share-preview::backdrop { background: rgb(0 0 0 / .45); }
+.share-preview img { width: 100%; height: min(35vh, 192px); object-fit: contain; background: var(--snap-well); }
+.share-preview button { padding: 6px 12px; min-height: 36px; border-radius: 8px; margin-top: 6px; }
+.share-preview button:last-child { background: var(--snap-action); color: var(--snap-on-accent); }
+.share-preview button:disabled { opacity: .55; }
+.share-preview [role=alert] { color: var(--snap-danger); }

@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api';
 
-export async function backup(url, username, password, name) {
+export async function backup(url, username, password, name, options) {
     return await invoke('webdav', {
-        operate: 'put',
+        operate: 'put', options,
         url,
         username,
         password,
@@ -26,9 +26,9 @@ export async function list(url, username, password) {
     });
 }
 
-export async function get(url, username, password, name) {
-    const _ = await invoke('webdav', {
-        operate: 'get',
+export async function get(url, username, password, name, options) {
+    return invoke('webdav', {
+        operate: 'get', options,
         url,
         username,
         password,

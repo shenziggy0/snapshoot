@@ -3,36 +3,36 @@ import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/tauri';
 import { useTranslation } from 'react-i18next';
-import { planComposition } from '../../../../utils/captureComposition';
+import { previewComposition } from '../../../../utils/captureComposition';
 import { loadCaptureImage } from '../../../../utils/captureImage';
 import { drawShape } from '../../../Annotate/render';
-import { captureErrorKey, saveCapturePng } from '../../../QuickAccess/captureActions';
+import { captureErrorKey, captureThumbUrl, saveCapturePng } from '../../../QuickAccess/captureActions';
 
 async function loadCapture(item) {
     const previewSrc = convertFileSrc(item.path);
     try {
-        return { id: item.id, image: await loadCaptureImage(previewSrc, item.path), previewSrc };
+        return { ...item, image: await loadCaptureImage(previewSrc, item.path), previewSrc };
     } catch {
-        return { id: item.id, image: null, previewSrc };
+        return { ...item, image: null, previewSrc };
     }
 }
 
-function encodeComposition(kind, steps, points) {
-    const { width, height, frames } = planComposition(
-        kind,
-        steps.map(({ image }) => ({
-            width: image.naturalWidth,
-            height: image.naturalHeight,
-        }))
-    );
+async function encodeComposition(kind, steps, points) {
+    const { width, height, frames, error } = previewComposition(kind, steps);
+    if (error) throw new Error(error);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
+    if (!context) throw new Error('recent.output_too_large');
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, width, height);
-    frames.forEach((frame, index) => {
-        const { id, image } = steps[index];
+    for (const [index, frame] of frames.entries()) {
+        const step = steps[index];
+        const { id, image } = kind === 'tutorial' ? await loadCapture(step) : step;
+        if (!image || image.naturalWidth !== step.width || image.naturalHeight !== step.height) {
+            throw new Error('recent.capture_missing');
+        }
         context.drawImage(image, frame.x, frame.y, frame.width, frame.height);
         if (kind === 'tutorial') {
             const point = points[id];
@@ -45,7 +45,7 @@ function encodeComposition(kind, steps, points) {
                 y: point ? frame.y + frame.height * point.y : frame.y + 22,
             });
         }
-    });
+    }
     const data = canvas.toDataURL('image/png');
     if (!data.startsWith('data:image/png;base64,')) throw new Error('recent.output_too_large');
     return data;
@@ -130,7 +130,13 @@ export default function CaptureComposition({ kind, items, onClose }) {
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const tutorial = kind === 'tutorial';
+    const preview = previewComposition(kind, items);
     useEffect(() => {
+        if (preview.error) return;
+        if (tutorial) {
+            setSteps(items.map((item) => ({ ...item, previewSrc: captureThumbUrl(item) })));
+            return;
+        }
         let active = true;
         void Promise.all(items.map(loadCapture)).then((loaded) => {
             if (active) setSteps(loaded);
@@ -138,7 +144,7 @@ export default function CaptureComposition({ kind, items, onClose }) {
         return () => {
             active = false;
         };
-    }, [items]);
+    }, [items, tutorial, preview.error]);
     const move = (index, destination) =>
         setSteps((current) => {
             const ordered = [...current];
@@ -150,7 +156,7 @@ export default function CaptureComposition({ kind, items, onClose }) {
         setSaving(true);
         setError('');
         try {
-            const data = encodeComposition(kind, steps, points);
+            const data = await encodeComposition(kind, steps, points);
             const saved = await saveCapturePng(`snapshoot-${kind}.png`, (path) =>
                 invoke('save_png_base64', { path, data })
             );
@@ -161,7 +167,7 @@ export default function CaptureComposition({ kind, items, onClose }) {
             setSaving(false);
         }
     };
-    const valid = steps?.length > 0 && steps.every(({ image }) => image) && (tutorial || steps.length === 2);
+    const valid = steps?.length > 0 && (tutorial || (steps.every(({ image }) => image) && steps.length === 2));
     return (
         <Modal
             isOpen
@@ -173,14 +179,16 @@ export default function CaptureComposition({ kind, items, onClose }) {
             <ModalContent>
                 <ModalHeader>{t(tutorial ? 'recent.tutorial' : 'recent.compare')}</ModalHeader>
                 <ModalBody>
-                    {!steps && <p role='status'>{t('recent.loading')}</p>}
+                    {preview.error ? <p role='alert'>{t(preview.error)}</p> :
+                        <p role='status'>{preview.width} × {preview.height} px {preview.percent < 100 && t('review.shrink', { percent: preview.percent })}</p>}
+                    {!steps && !preview.error && <p role='status'>{t('recent.loading')}</p>}
                     {!tutorial && valid && <Comparison steps={steps} />}
                     {!tutorial && steps && !valid && <p role='alert'>{t('recent.capture_missing')}</p>}
                     {tutorial && steps?.length > 0 && (
                         <>
                             <p className='text-sm text-default-600'>{t('recent.tutorial_hint')}</p>
                             <ol className='grid gap-3'>
-                                {steps.map(({ id, image, previewSrc }, index) => {
+                                {steps.map(({ id, previewSrc, width, height }, index) => {
                                     const point = points[id];
                                     return (
                                         <li
@@ -221,10 +229,11 @@ export default function CaptureComposition({ kind, items, onClose }) {
                                                     {t('recent.remove_step')}
                                                 </Button>
                                             </div>
-                                            {image ? (
+                                            {previewSrc ? (
                                                 <button
                                                     type='button'
                                                     className='relative block max-w-full cursor-crosshair'
+                                                    style={{ aspectRatio: width + ' / ' + height, width: 'min(100%, ' + (34 * width / height) + 'vh)' }}
                                                     aria-label={t('recent.mark_step', { number: index + 1 })}
                                                     onClick={(event) => {
                                                         const { left, top, width, height } =
@@ -242,7 +251,7 @@ export default function CaptureComposition({ kind, items, onClose }) {
                                                     <img
                                                         src={previewSrc}
                                                         alt=''
-                                                        className='max-h-[34vh] max-w-full rounded-lg'
+                                                        className='block w-full h-full rounded-lg'
                                                         draggable={false}
                                                     />
                                                     <span

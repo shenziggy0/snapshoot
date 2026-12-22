@@ -2,12 +2,57 @@ import { Pause, Play, Square, X } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
-export default function RecordControls({ status, busy, onPause, onStop, onCancel }) {
+export default function RecordControls({ status, busy, confirming, onBack, onPause, onStop, onCancel }) {
     const { t } = useTranslation();
+    // Do not let the second click of a double click discard a recording.
+    const [armed, setArmed] = React.useState(false);
+    React.useEffect(() => {
+        if (!confirming) {
+            setArmed(false);
+            return;
+        }
+        const timer = setTimeout(() => setArmed(true), 600);
+        return () => clearTimeout(timer);
+    }, [confirming]);
     const seconds = Math.floor((status?.elapsed_ms || 0) / 1000);
     const time = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
     const paused = status?.state === 'paused';
     const failed = status?.state === 'error';
+    if (confirming) {
+        return (
+            <div
+                className='snap-record snap-glass'
+                role='alertdialog'
+                aria-label={t('review.discard', { time })}
+            >
+                <p className='text-center py-1'>{t('review.discard', { time })}</p>
+                <div className='snap-record-row'>
+                    <button
+                        type='button'
+                        autoFocus
+                        onClick={onBack}
+                    >
+                        {t('review.keep')}
+                    </button>
+                    <button
+                        type='button'
+                        disabled={failed}
+                        onClick={onStop}
+                    >
+                        {t('review.saveStop')}
+                    </button>
+                    <button
+                        type='button'
+                        className='text-danger'
+                        disabled={!armed || busy}
+                        onClick={onCancel}
+                    >
+                        {t('review.destroy')}
+                    </button>
+                </div>
+            </div>
+        );
+    }
     return (
         <div
             className='snap-record snap-glass'
@@ -17,7 +62,10 @@ export default function RecordControls({ status, busy, onPause, onStop, onCancel
         >
             <div className='snap-record-row'>
                 <span className='snap-record-time'>
-                    <span className='snap-record-dot' aria-hidden='true' />
+                    <span
+                        className='snap-record-dot'
+                        aria-hidden='true'
+                    />
                     {time}
                     {paused ? ` · ${t('screen_record.paused')}` : ''}
                 </span>

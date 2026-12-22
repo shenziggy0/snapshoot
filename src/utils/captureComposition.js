@@ -1,9 +1,19 @@
-export function planComposition(kind, images) {
+export function planComposition(kind, images, scale = 1) {
+    if (
+        !images.length ||
+        !(scale > 0 && scale <= 1) ||
+        images.some(
+            ({ width, height }) =>
+                !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1
+        )
+    ) {
+        throw new Error('recent.capture_missing');
+    }
     const tutorial = kind === 'tutorial';
     const gutter = tutorial ? 24 : 0;
     let offset = gutter;
     const frames = images.map(({ width, height }) => {
-        const frameWidth = tutorial ? Math.min(width, 1600) : width;
+        const frameWidth = Math.max(1, Math.floor((tutorial ? Math.min(width, 1600) : width) * scale));
         const frameHeight = Math.max(1, Math.round((height * frameWidth) / width));
         const frame = tutorial
             ? { x: gutter, y: offset, width: frameWidth, height: frameHeight }
@@ -17,4 +27,18 @@ export function planComposition(kind, images) {
         throw new Error('recent.output_too_large');
     }
     return { width, height, frames };
+}
+
+// Compare at native size. Only tutorial exports may shrink to fit the canvas.
+export function previewComposition(kind, images) {
+    const invalid = { width: 0, height: 0, frames: [], percent: 100 };
+    for (let percent = 100; percent > 0; percent--) {
+        try {
+            const plan = planComposition(kind, images, percent / 100);
+            return { ...plan, percent, error: '' };
+        } catch (error) {
+            if (kind !== 'tutorial' || error.message !== 'recent.output_too_large') return { ...invalid, error: error.message };
+        }
+    }
+    return { ...invalid, error: 'recent.output_too_large' };
 }

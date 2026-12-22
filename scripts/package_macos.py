@@ -26,7 +26,8 @@ def package(app: Path, output_dir: Path, arch: str):
         raise ValueError("Unexpected version format")
     output_dir.mkdir(parents=True, exist_ok=True)
     output = output_dir.resolve() / f"Snapshoot_{version}_{arch}.dmg"
-    help_file = Path(__file__).resolve().parent.parent / "docs/install/macOS安装说明.txt"
+    project_dir = Path(__file__).resolve().parent.parent
+    help_file = project_dir / "docs/install/macOS安装说明.txt"
     with tempfile.TemporaryDirectory(prefix="snapshoot-dmg-") as temp:
         stage = Path(temp) / "contents"
         stage.mkdir()
@@ -43,6 +44,7 @@ def package(app: Path, output_dir: Path, arch: str):
             info["CFBundleIdentifier"], staged_app)
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", staged_app)
         run("/usr/bin/ditto", help_file, stage / "安装前请阅读 - Read Me.txt")
+        run("/usr/bin/ditto", project_dir / "LICENSE", stage / "LICENSE.txt")
         (stage / "Applications").symlink_to("/Applications")
         # Generate to a temporary file first; don't replace a good artifact if
         # hdiutil fails. The destination is on the same filesystem for rename.

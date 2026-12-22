@@ -52,8 +52,7 @@ export default function Translate() {
                                         setSourceLanguage(key);
                                     }}
                                 >
-                                    <DropdownItem key='auto'>{t('languages.auto')}</DropdownItem>
-                                    {languageList.map((item) => {
+                                    {['auto', ...languageList].map((item) => {
                                         return <DropdownItem key={item}>{t(`languages.${item}`)}</DropdownItem>;
                                     })}
                                 </DropdownMenu>

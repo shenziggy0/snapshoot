@@ -7,12 +7,15 @@ import React, { useState } from 'react';
 import { appVersion } from '../../../../utils/env';
 
 const repository = 'https://github.com/shenziggy0/snapshoot';
+/** @typedef {[string, typeof Globe, () => Promise<unknown>]} AboutAction */
+/** @type {AboutAction[]} */
 const projectLinks = [
     ['website', Globe, () => open(repository)],
     ['github', Github, () => open(repository)],
     ['feedback', CircleHelp, () => open(`${repository}/issues`)],
     ['community', MessagesSquare, () => open(`${repository}/issues`)],
 ];
+/** @type {AboutAction[]} */
 const applicationActions = [
     ['check_update', CircleArrowUp, () => invoke('updater_window')],
     ['view_log', BookOpen, async () => open(await appLogDir())],

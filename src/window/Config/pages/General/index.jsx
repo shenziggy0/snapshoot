@@ -16,7 +16,7 @@ import 'flag-icons/css/flag-icons.min.css';
 import { Input } from '@nextui-org/react';
 import { Card } from '@nextui-org/react';
 import { invoke } from '@tauri-apps/api';
-import { saveAppTheme } from '../../../../utils/store';
+import { store, saveAppTheme } from '../../../../utils/store';
 
 import { useConfig } from '../../../../hooks/useConfig';
 import { LanguageFlag } from '../../../../utils/language';
@@ -29,6 +29,9 @@ export default function General() {
     const [autoStart, setAutoStart] = useState(false);
     const [fontList, setFontList] = useState(null);
     const [checkUpdate, setCheckUpdate] = useConfig('check_update', true);
+    const [privateMode, setPrivateMode] = useConfig('capture_history_disabled', false, { sync: false });
+    const [sourceDisabled, setSourceDisabled] = useConfig('capture_source_disabled', false, { sync: false });
+    const [savingPrivacy, setSavingPrivacy] = useState(false);
     const [quickAccess, setQuickAccess] = useConfig('quick_access_enabled', true);
     const [serverPort, setServerPort] = useConfig('server_port', 60828);
     const [showToken, setShowToken] = useState(false);
@@ -51,6 +54,23 @@ export default function General() {
     const [noProxy, setNoProxy] = useConfig('no_proxy', 'localhost,127.0.0.1');
     const { t, i18n } = useTranslation();
     const toastStyle = useToastStyle();
+    const savePrivacy = async (key, value, previous, update) => {
+        setSavingPrivacy(true);
+        try {
+            await store.set(key, value);
+            await store.save();
+            await invoke('reload_store');
+            update(value);
+            if (key === 'capture_history_disabled' && value) {
+                await invoke('hide_quick_access_window').catch((error) => toast.error(String(error), { style: toastStyle }));
+            }
+        } catch (error) {
+            await store.set(key, previous).catch(() => {});
+            toast.error(String(error), { style: toastStyle });
+        } finally {
+            setSavingPrivacy(false);
+        }
+    };
 
     const languageName = {
         zh_cn: '简体中文',
@@ -138,6 +158,18 @@ export default function General() {
                         )}
                     </div>
                     <div className='config-item'>
+                        <h3>{t('review.private')}</h3>
+                        <Switch aria-label={t('review.private')} isDisabled={privateMode === null || savingPrivacy}
+                            isSelected={Boolean(privateMode)} onValueChange={(value) =>
+                                savePrivacy('capture_history_disabled', value, privateMode, setPrivateMode)} />
+                    </div>
+                    <div className='config-item'>
+                        <h3>{t('review.autoSource')}</h3>
+                        <Switch aria-label={t('review.autoSource')} isDisabled={sourceDisabled === null || privateMode || savingPrivacy}
+                            isSelected={!sourceDisabled && !privateMode} onValueChange={(value) =>
+                                savePrivacy('capture_source_disabled', !value, sourceDisabled, setSourceDisabled)} />
+                    </div>
+                    <div className='config-item'>
                         <h3>{t('config.general.quick_access')}</h3>
                         {quickAccess !== null && (
                             <Switch
@@ -173,6 +205,7 @@ export default function General() {
                                     aria-label='app language'
                                     className='max-h-[40vh] overflow-y-auto'
                                     onAction={(key) => {
+                                        if (typeof key !== 'string') return;
                                         setAppLanguage(key);
                                         i18n.changeLanguage(key);
                                         invoke('update_tray', { language: key, copyMode: '' });

@@ -160,3 +160,10 @@
 @media (prefers-contrast: more), (forced-colors: active) {
     .snap-option[aria-pressed='true'], .snap-tool[aria-pressed='true'], .snap-editor-mode[aria-pressed='true'] { outline: 1px solid currentColor; outline-offset: -3px; }
 }
+
+/* While proofreading, reserve space for the transcript and keep delivery actions reachable. */
+.capture-toolbar[data-result-open='true'] .snap-capture-tools {
+    max-height: clamp(48px, calc(100vh - 164px), 40vh); overflow-y: auto; justify-content: flex-start;
+}
+.capture-toolbar[data-result-open='true'] .snap-capture-tools > * { flex-shrink: 0; }
+.capture-toolbar[data-result-open='true'] :is(.snap-tools-options, .capture-recall-hint) { display: none; }

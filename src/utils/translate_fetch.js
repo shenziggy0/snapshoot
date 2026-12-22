@@ -15,14 +15,12 @@ function classify(detail) {
 export async function translateFetch(url, options = {}) {
     try {
         return await tauriFetch(url, {
+            method: 'GET',
             ...options,
             timeout: options.timeout ?? TRANSLATE_TIMEOUT_SECS,
         });
     } catch (error) {
         const detail = String(error?.message || error || '');
-        const wrapped = new Error(detail);
-        wrapped.kind = classify(detail);
-        wrapped.detail = detail;
-        throw wrapped;
+        throw Object.assign(new Error(detail), { kind: classify(detail), detail });
     }
 }

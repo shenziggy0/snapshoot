@@ -68,6 +68,13 @@
             "history": {
                 "label": "履歴",
                 "title": "履歴"
+            },
+            "home": {
+                "record": "画面収録",
+                "view_all": "すべて表示"
+            },
+            "record": {
+                "begin": "録画を開始"
             }
         },
         "languages": {
@@ -156,6 +163,23 @@
                     "name": "コレクション名"
                 }
             }
+        },
+        "recent": {
+            "screenshots": "スクリーンショット"
+        },
+        "screen_record": {
+            "stop": "停止",
+            "cancel": "破棄"
+        },
+        "annotate": {
+            "redact_copy": "隠してコピー",
+            "ocr_overlay": "画像から文字を抽出"
+        },
+        "capture": {
+            "start": "画面を撮影"
+        },
+        "quick_access": {
+            "share": "リンクを共有"
         }
     }
 }

@@ -25,9 +25,8 @@ export async function translate(text, from, to, options = {}) {
         };
     });
 
-    const response = await ollama.chat({ model, messages: promptList, stream: stream });
-
     if (stream) {
+        const response = await ollama.chat({ model, messages: promptList, stream: true });
         let target = '';
         for await (const part of response) {
             target += part.message.content;
@@ -38,9 +37,10 @@ export async function translate(text, from, to, options = {}) {
                 return '[STREAM]';
             }
         }
-        setResult(target.trim());
+        setResult?.(target.trim());
         return target.trim();
     } else {
+        const response = await ollama.chat({ model, messages: promptList, stream: false });
         return response.message.content;
     }
 }

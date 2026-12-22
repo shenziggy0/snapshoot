@@ -66,7 +66,7 @@ export function DrawingOptions({
                         aria-pressed={color === item}
                         onClick={() => setColor(item)}
                         className='snap-swatch'
-                        style={{ '--swatch': item }}
+                        style={/** @type {React.CSSProperties & { '--swatch': string }} */ ({ '--swatch': item })}
                     />
                 ))}
                 {!capture && (

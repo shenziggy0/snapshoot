@@ -139,6 +139,10 @@ pub struct RecordSupport {
     pub microphone: bool,
     pub dual_audio: bool,
     pub save_dir: Option<PathBuf>,
+    pub configured_dir: Option<PathBuf>,
+    pub configured_fps: u32,
+    pub audio_enabled: bool,
+    pub mic_enabled: bool,
 }
 
 #[derive(Clone)]
@@ -218,7 +222,7 @@ pub fn abandon_active() {
         std::thread::spawn(move || {
             let _ = app
                 .state::<ScreenRecordManager>()
-                .cancel_generation(Some(generation));
+                .cancel_generation(generation);
         });
     }
 }
@@ -227,6 +231,13 @@ fn config_string(key: &str, default: &str) -> String {
     crate::config::get(key)
         .and_then(|v| v.as_str().map(str::to_owned))
         .unwrap_or_else(|| default.into())
+}
+
+fn recording_fps() -> u32 {
+    crate::config::get("record_fps")
+        .and_then(|v| v.as_u64())
+        .filter(|v| [15, 30, 60].contains(v))
+        .unwrap_or(30) as u32
 }
 
 fn recording_directory() -> Option<PathBuf> {
@@ -257,7 +268,7 @@ pub(crate) fn validate_audio_sources() -> Result<(), String> {
 }
 
 impl ScreenRecordManager {
-    fn start(&self, region: CaptureRegion) -> Result<RecordStatus, String> {
+    fn start(&self, region: CaptureRegion) -> Result<(u64, RecordStatus), String> {
         let mut active = self.active.lock().unwrap();
         if self.closing.load(Ordering::SeqCst)
             || active.is_some()
@@ -288,10 +299,7 @@ impl ScreenRecordManager {
         if width == 0 || height == 0 {
             return Err("screen_record.invalid_region".into());
         }
-        let fps = crate::config::get("record_fps")
-            .and_then(|v| v.as_u64())
-            .filter(|v| [15, 30, 60].contains(v))
-            .unwrap_or(30) as u32;
+        let fps = recording_fps();
         let (audio, microphone) = configured_audio_sources()?;
         let directory = recording_directory().ok_or(DISK_FAILED)?;
         std::fs::create_dir_all(&directory).map_err(|_| DISK_FAILED)?;
@@ -339,14 +347,14 @@ impl ScreenRecordManager {
         match platform::Recorder::start(options) {
             Ok(recorder) => {
                 let status = recorder.status();
-                self.generation.fetch_add(1, Ordering::SeqCst);
+                let id = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
                 *active = Some(recorder);
                 *self.last.lock().unwrap() = None;
                 if let Some(window) = APP.get().and_then(|app| app.get_window("record_result")) {
                     let _ = window.close();
                 }
                 crate::tray::set_recording(true);
-                Ok(status)
+                Ok((id, status))
             }
             Err(err) => {
                 self.closing.store(true, Ordering::SeqCst);
@@ -403,7 +411,8 @@ impl ScreenRecordManager {
         }
         let clipboard_ok = copied.is_ok();
         result.clipboard_copied = clipboard_ok;
-        self.history_save_failed.store(history::add(&result).is_err(), Ordering::SeqCst);
+        self.history_save_failed
+            .store(history::add(&result).is_err(), Ordering::SeqCst);
         *self.last.lock().unwrap() = Some(SavedRecording {
             id,
             result: result.clone(),
@@ -416,13 +425,9 @@ impl ScreenRecordManager {
         Ok(result)
     }
 
-    fn cancel(&self) -> Result<(), String> {
-        self.cancel_generation(None)
-    }
-
-    fn cancel_generation(&self, generation: Option<u64>) -> Result<(), String> {
+    fn cancel_generation(&self, generation: u64) -> Result<(), String> {
         let mut active = self.active.lock().unwrap();
-        if generation.is_some_and(|g| g != self.generation.load(Ordering::SeqCst)) {
+        if generation != self.generation.load(Ordering::SeqCst) {
             return Ok(());
         }
         if let Some(mut recorder) = active.take() {
@@ -480,6 +485,14 @@ pub fn screen_record_support() -> RecordSupport {
         system_audio,
         microphone,
         dual_audio: system_audio && microphone,
+        configured_dir: recording_directory(),
+        configured_fps: recording_fps(),
+        audio_enabled: crate::config::get("record_system_audio")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        mic_enabled: crate::config::get("record_microphone")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
         save_dir: dirs::video_dir().map(|path| path.join("Snapshoot")),
     }
 }
@@ -488,7 +501,7 @@ pub fn screen_record_support() -> RecordSupport {
 pub fn screen_record_start(
     region: CaptureRegion,
     manager: State<'_, ScreenRecordManager>,
-) -> Result<RecordStatus, String> {
+) -> Result<(u64, RecordStatus), String> {
     manager.start(region)
 }
 #[tauri::command(async)]
@@ -514,11 +527,16 @@ pub fn screen_record_stop(manager: State<'_, ScreenRecordManager>) -> Result<Rec
     manager.stop()
 }
 #[tauri::command(async)]
-pub fn screen_record_cancel(manager: State<'_, ScreenRecordManager>) -> Result<(), String> {
-    manager.cancel()
+pub fn screen_record_cancel(
+    manager: State<'_, ScreenRecordManager>,
+    id: u64,
+) -> Result<(), String> {
+    manager.cancel_generation(id)
 }
 #[tauri::command]
-pub fn screen_record_last_result(manager: State<'_, ScreenRecordManager>) -> Option<SavedRecording> {
+pub fn screen_record_last_result(
+    manager: State<'_, ScreenRecordManager>,
+) -> Option<SavedRecording> {
     manager.last.lock().unwrap().clone()
 }
 
@@ -602,6 +620,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stale_discard_does_not_close_the_current_overlay() {
+        let manager = ScreenRecordManager::default();
+        manager.generation.store(8, Ordering::SeqCst);
+        manager.cancel_generation(7).unwrap();
+        assert_eq!(manager.generation.load(Ordering::SeqCst), 8);
+        assert!(!manager.closing.load(Ordering::SeqCst));
+    }
+
+    #[test]
     fn stale_recording_actions_cannot_target_the_next_video() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("Snapshoot.mp4");
@@ -629,7 +656,10 @@ mod tests {
         assert!(matching_recording(&last, stale_id).is_err());
         assert!(delete_recording(&mut last, stale_id).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"recording 2");
-        assert_eq!(delete_recording(&mut last, 2).unwrap(), path.to_str().unwrap());
+        assert_eq!(
+            delete_recording(&mut last, 2).unwrap(),
+            path.to_str().unwrap()
+        );
         assert!(!path.exists());
         assert!(last.is_none());
     }
@@ -653,4 +683,7 @@ mod tests {
         assert_eq!(compute_bitrate(800, 500, 30, "standard"), 960_000);
     }
 }
+pub mod export;
+#[cfg(any(windows, test))]
+mod frame_output;
 pub mod history;

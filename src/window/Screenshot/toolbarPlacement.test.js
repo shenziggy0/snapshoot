@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { placeResultPanel, placeToolbar } from './toolbarPlacement.js';
+import { placeResultPanel, placeToolbar, placeTranscriptToolbar } from './toolbarPlacement.js';
 
 test('a tall selection uses free space beside it before covering the image', () => {
     const viewport = { w: 900, h: 620 };
@@ -63,4 +63,17 @@ test('a shorter scrollable panel preserves readable text in a full-width selecti
         viewport: { w: 800, h: 520 }, size: { w: 352, h: 270 },
     });
     assert.ok(panel.maxHeight >= 128 && panel.top + panel.maxHeight < selection.y);
+});
+
+test('an expanded 300px toolbelt leaves the transcript readable after compact layout', () => {
+    const viewport = { w: 375, h: 360 };
+    for (const selection of [{ x: 0, y: 0, ...viewport }, { x: 20, y: 122, w: 50, h: 22 }]) {
+        for (const h of [94, 275, 300, 320, 344]) {
+            const { left: x, top: y, maxHeight } = placeTranscriptToolbar({ selection, size: { w: 359, h }, viewport });
+            const toolbar = { x, y, w: 359, h: maxHeight };
+            const panel = placeResultPanel({ selection, toolbar, viewport, size: { w: 352, h: 220 } });
+            assert.ok(panel.maxHeight >= 128);
+            assert.ok(panel.top + panel.maxHeight <= y || panel.top >= y + toolbar.h);
+        }
+    }
 });

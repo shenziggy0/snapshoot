@@ -3,6 +3,21 @@
 #include <ole2.h>
 #include <shlobj.h>
 
+// Query the same handle used to read the archive source. Return zero on failure.
+extern "C" unsigned int snapshoot_file_link_count(HANDLE file) {
+    BY_HANDLE_FILE_INFORMATION info{};
+    return GetFileInformationByHandle(file, &info) ? info.nNumberOfLinks : 0;
+}
+
+// Match the copy by volume and file index, not just the cache filename or timestamp.
+extern "C" int snapshoot_drag_identity(HANDLE file, unsigned long long *key) {
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(file, &info)) return 0;
+    key[0] = info.dwVolumeSerialNumber;
+    key[1] = (static_cast<unsigned long long>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    return 1;
+}
+
 class CaptureFileDropSource final : public IDropSource {
 public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **out) override {

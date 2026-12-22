@@ -207,6 +207,13 @@
                 "view_log": "Logdatei anzeigen",
                 "view_config": "Konfigurationsdatei anzeigen",
                 "discussion": "Diskussion auf GitHub"
+            },
+            "home": {
+                "record": "Bildschirmaufnahme",
+                "view_all": "Alle anzeigen"
+            },
+            "record": {
+                "begin": "Aufnahme starten"
             }
         },
         "updater": {
@@ -439,6 +446,23 @@
             "copy_text": "Kopieren",
             "delete_newline": "Zeilenumbruch löschen",
             "delete_space": "Leerzeichen löschen"
+        },
+        "recent": {
+            "screenshots": "Screenshots"
+        },
+        "screen_record": {
+            "stop": "Stoppen",
+            "cancel": "Verwerfen"
+        },
+        "annotate": {
+            "redact_copy": "Schwärzen und kopieren",
+            "ocr_overlay": "Text erkennen"
+        },
+        "capture": {
+            "start": "Screenshot erstellen"
+        },
+        "quick_access": {
+            "share": "Link teilen"
         }
     }
 }

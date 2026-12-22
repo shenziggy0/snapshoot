@@ -1,3 +1,4 @@
+import { confirm } from '@tauri-apps/api/dialog';
 import { readTextFile, BaseDirectory } from '@tauri-apps/api/fs';
 import { DropdownTrigger } from '@nextui-org/react';
 import { useDisclosure } from '@nextui-org/react';
@@ -46,9 +47,23 @@ export default function Backup() {
     } = useDisclosure();
     const [uploading, setUploading] = useState(false);
     const toastStyle = useToastStyle();
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const [passphrase, setPassphrase] = useState('');
+    const [repeat, setRepeat] = useState('');
+    const [preferencesOnly, setPreferencesOnly] = useState(false);
+    const [recovery, setRecovery] = useState('');
+    const options = { passphrase, preferencesOnly, language: i18n.language };
+    const clearPasswords = () => { setPassphrase(''); setRepeat(''); };
+    const restored = (result) => {
+        if (result === false || result === 'cancelled') return;
+        setRecovery(result);
+        clearPasswords();
+        toast.success(t('config.backup.load_success'), { style: toastStyle });
+    };
 
     const onBackup = async () => {
+        if (passphrase !== repeat) return toast.error(t('review.mismatch'));
+        if (!passphrase && !preferencesOnly && !await confirm(t('review.unencrypted'), { type: 'warning' })) return;
         setUploading(true);
         const time = new Date();
         const fileName = `${osType}-${time.getFullYear()}-${
@@ -58,10 +73,10 @@ export default function Backup() {
         let result;
         switch (backupType) {
             case 'webdav':
-                result = webdav.backup(davUrl, davUserName, davPassword, fileName + '.zip');
+                result = webdav.backup(davUrl, davUserName, davPassword, fileName + '.zip', options);
                 break;
             case 'local':
-                result = local.backup(fileName);
+                result = local.backup(fileName, options);
                 break;
             case 'aliyun':
                 if (aliyunAccessToken === '') {
@@ -69,7 +84,7 @@ export default function Backup() {
                     setUploading(false);
                     return;
                 } else {
-                    result = aliyun.backup(aliyunAccessToken, fileName + '.zip');
+                    result = aliyun.backup(aliyunAccessToken, fileName + '.zip', options);
                 }
                 break;
             default:
@@ -80,7 +95,7 @@ export default function Backup() {
         result.then(
             (completed) => {
                 setUploading(false);
-                if (completed !== false) toast.success(t('config.backup.backup_success'), { style: toastStyle });
+                if (completed !== false) { clearPasswords(); toast.success(t('config.backup.backup_success'), { style: toastStyle }); }
             },
             (e) => {
                 toast.error(e.toString(), { style: toastStyle });
@@ -95,10 +110,9 @@ export default function Backup() {
                 onWebDavListOpen();
                 break;
             case 'local':
-                local.get().then(
-                    (completed) => {
-                        if (completed) toast.success(t('config.backup.load_success'), { style: toastStyle });
-                    },
+                setUploading(true);
+                local.get(options).finally(() => setUploading(false)).then(
+                    restored,
                     (e) => {
                         toast.error(e.toString(), { style: toastStyle });
                     }
@@ -287,6 +301,19 @@ export default function Backup() {
                         </>
                     )}
                 </div>
+                <div className='grid gap-3 py-3 text-sm'>
+                    <label className='flex gap-2'>
+                        <input type='checkbox' checked={preferencesOnly} onChange={(e) => setPreferencesOnly(e.target.checked)} />
+                        {t('review.prefsOnly')}
+                    </label>
+                    <p>{t(preferencesOnly ? 'review.prefsHint' : 'review.fullHint')}</p>
+                    <Input type='password' autoComplete='new-password' label={t('review.password')}
+                        value={passphrase} onValueChange={(value) => { setPassphrase(value); setRepeat(''); }} />
+                    {passphrase && <Input type='password' autoComplete='new-password' label={t('review.repeat')}
+                        value={repeat} onValueChange={setRepeat} />}
+                    <p>{t('review.passwordHint')}</p>
+                    {recovery && <p className='select-text break-all' role='status'>{t('review.snapshot', { path: recovery })}</p>}
+                </div>
                 <div className='flex justify-around'>
                     <Button
                         color='success'
@@ -299,20 +326,21 @@ export default function Backup() {
                     <Button
                         color='secondary'
                         variant='flat'
+                        isDisabled={uploading}
                         onPress={onBackupListOpen}
                     >
                         {t('config.backup.restore')}
                     </Button>
                 </div>
             </CardBody>
-            <WebDavModal
+            <WebDavModal options={options} onRestored={restored}
                 isOpen={isWebDavListOpen}
                 onOpenChange={onWebDavListOpenChange}
                 url={davUrl}
                 username={davUserName}
                 password={davPassword}
             />
-            <AliyunModal
+            <AliyunModal options={options} onRestored={restored}
                 isOpen={isAliyunListOpen}
                 onOpenChange={onAliyunListOpenChange}
                 accessToken={aliyunAccessToken}

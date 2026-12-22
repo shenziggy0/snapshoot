@@ -9,6 +9,32 @@
                     "title": "Lingva"
                 }
             }
+        },
+        "config": {
+            "home": {
+                "record": "Ekranı kaydet",
+                "view_all": "Tümünü gör"
+            },
+            "record": {
+                "begin": "Kaydı başlat"
+            }
+        },
+        "recent": {
+            "screenshots": "Ekran görüntüleri"
+        },
+        "screen_record": {
+            "stop": "Durdur",
+            "cancel": "Vazgeç"
+        },
+        "annotate": {
+            "redact_copy": "Gizle ve kopyala",
+            "ocr_overlay": "Metni çıkar"
+        },
+        "capture": {
+            "start": "Ekran görüntüsü al"
+        },
+        "quick_access": {
+            "share": "Bağlantıyı paylaş"
         }
     }
 }

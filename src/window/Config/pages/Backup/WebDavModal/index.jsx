@@ -1,3 +1,4 @@
+import { confirm } from '@tauri-apps/api/dialog';
 import { Trash2 } from 'lucide-react';
 import { Modal, ModalContent, ModalHeader, ModalBody, Button, Skeleton } from '@nextui-org/react';
 import React, { useEffect, useState } from 'react';
@@ -39,14 +40,14 @@ export default function WebDavModal(props) {
     }, [isOpen]);
 
     const getBackup = async (name, onClose) => {
-        webdav.get(url, username, password, name).then(
-            () => {
+        webdav.get(url, username, password, name, props.options).then(
+            (result) => {
                 setDownloading(
                     downloading.map(() => {
                         return false;
                     })
                 );
-                toast.success(t('config.backup.load_success'), { style: toastStyle });
+                props.onRestored(result);
                 onClose();
             },
             (e) => {
@@ -62,6 +63,9 @@ export default function WebDavModal(props) {
     };
     return (
         <Modal
+            isDismissable={!downloading.some(Boolean)}
+            isKeyboardDismissDisabled={downloading.some(Boolean)}
+            hideCloseButton={downloading.some(Boolean)}
             isOpen={isOpen}
             onOpenChange={onOpenChange}
             scrollBehavior='inside'
@@ -92,6 +96,7 @@ export default function WebDavModal(props) {
                                                 key={file}
                                             >
                                                 <Button
+                                                    isDisabled={downloading.some(Boolean)}
                                                     fullWidth
                                                     variant='flat'
                                                     className='mb-[8px] mr-[8px]'
@@ -108,10 +113,12 @@ export default function WebDavModal(props) {
                                                     {file}
                                                 </Button>
                                                 <Button
+                                                    isDisabled={downloading.some(Boolean)}
                                                     isIconOnly
                                                     color='danger'
                                                     variant='flat'
-                                                    onPress={() => {
+                                                    onPress={async () => {
+                                                        if (!await confirm(t('review.deleteBackup', { file }), { type: 'warning' })) return;
                                                         webdav.remove(url, username, password, file).then(
                                                             () => {
                                                                 setWebdavList(

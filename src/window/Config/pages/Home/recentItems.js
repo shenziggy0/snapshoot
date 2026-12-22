@@ -15,6 +15,5 @@ export function recentItems(histories, limit) {
         if (!b.date) return -1;
         return b.date - a.date;
     });
-    const featured = items.find((item) => item.date && (item.kind === 'captures' || (item.kind === 'recordings' && item.exists)));
-    return featured ? [featured, ...items.filter((item) => item !== featured)].slice(0, limit) : items.slice(0, limit);
+    return items.slice(0, limit);
 }

@@ -6,16 +6,33 @@ pub struct WindowFrame {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    #[serde(skip)]
+    pub owner: String,
+}
+
+pub(crate) fn source_windows(_scale: f64) -> Vec<WindowFrame> {
+    #[cfg(windows)]
+    {
+        list_windows_win(true)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        list_windows_mac(Some(_scale))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Vec::new()
+    }
 }
 
 pub fn list_window_frames() -> Vec<WindowFrame> {
     #[cfg(windows)]
     {
-        return list_windows_win();
+        return list_windows_win(false);
     }
     #[cfg(target_os = "macos")]
     {
-        list_windows_mac()
+        list_windows_mac(None)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
@@ -24,23 +41,30 @@ pub fn list_window_frames() -> Vec<WindowFrame> {
 }
 
 #[cfg(windows)]
-fn list_windows_win() -> Vec<WindowFrame> {
+fn list_windows_win(owners: bool) -> Vec<WindowFrame> {
     use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindowLongPtrW, GetWindowRect, IsIconic, IsWindowVisible, GWL_EXSTYLE,
         WS_EX_TOOLWINDOW,
     };
 
-    let mut frames = Vec::new();
+    struct Context {
+        owners: bool,
+        frames: Vec<WindowFrame>,
+    }
+    let mut context = Context {
+        owners,
+        frames: Vec::new(),
+    };
     unsafe {
         let _ = EnumWindows(
             Some(enum_window),
-            LPARAM(&mut frames as *mut Vec<WindowFrame> as isize),
+            LPARAM(&mut context as *mut Context as isize),
         );
     }
 
     unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let frames = &mut *(lparam.0 as *mut Vec<WindowFrame>);
+        let context = &mut *(lparam.0 as *mut Context);
         if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
             return true.into();
         }
@@ -57,7 +81,26 @@ fn list_windows_win() -> Vec<WindowFrame> {
         if width < 48 || height < 32 {
             return true.into();
         }
-        frames.push(WindowFrame {
+        let mut owner = String::new();
+        if context.owners {
+            extern "C" {
+                fn snapshoot_window_owner(
+                    hwnd: *mut std::ffi::c_void,
+                    output: *mut u16,
+                    capacity: u32,
+                ) -> i32;
+            }
+            let mut label = [0u16; 256];
+            let count = snapshoot_window_owner(hwnd.0, label.as_mut_ptr(), label.len() as u32);
+            if count < 0 {
+                return true.into();
+            }
+            if count > 0 {
+                owner = String::from_utf16_lossy(&label[..count as usize]);
+            }
+        }
+        context.frames.push(WindowFrame {
+            owner,
             x: rect.left,
             y: rect.top,
             width: width as u32,
@@ -66,16 +109,22 @@ fn list_windows_win() -> Vec<WindowFrame> {
         true.into()
     }
 
-    frames
+    context.frames
 }
 
 #[cfg(target_os = "macos")]
-fn list_windows_mac() -> Vec<WindowFrame> {
+fn list_windows_mac(source_scale: Option<f64>) -> Vec<WindowFrame> {
     use std::ffi::CString;
     use std::os::raw::{c_char, c_void};
 
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
+        fn CFStringGetCString(
+            value: *const c_void,
+            buffer: *mut c_char,
+            size: isize,
+            encoding: u32,
+        ) -> u8;
         fn CFArrayGetCount(array: *const c_void) -> isize;
         fn CFArrayGetValueAtIndex(array: *const c_void, idx: isize) -> *const c_void;
         fn CFDictionaryGetValue(dict: *const c_void, key: *const c_void) -> *const c_void;
@@ -91,6 +140,8 @@ fn list_windows_mac() -> Vec<WindowFrame> {
     extern "C" {
         fn CGWindowListCopyWindowInfo(option: u32, relative: u32) -> *const c_void;
         static kCGWindowBounds: *const c_void;
+        static kCGWindowOwnerName: *const c_void;
+        static kCGWindowOwnerPID: *const c_void;
         static kCGWindowLayer: *const c_void;
     }
     #[link(name = "objc", kind = "dylib")]
@@ -142,7 +193,8 @@ fn list_windows_mac() -> Vec<WindowFrame> {
         if array.is_null() {
             return Vec::new();
         }
-        let scale = backing_scale();
+        // Capture workers must not call NSScreen. The selected display supplies its own scale.
+        let scale = source_scale.unwrap_or_else(|| backing_scale());
         let xk = cf_key("X");
         let yk = cf_key("Y");
         let wk = cf_key("Width");
@@ -173,7 +225,27 @@ fn list_windows_mac() -> Vec<WindowFrame> {
             if width < 48.0 || height < 32.0 {
                 continue;
             }
+            let mut owner = String::new();
+            if source_scale.is_some() {
+                let pid = cf_f64(dict, kCGWindowOwnerPID) as u32;
+                let name = CFDictionaryGetValue(dict, kCGWindowOwnerName);
+                let mut buffer = [0u8; 1024];
+                if pid != std::process::id()
+                    && !name.is_null()
+                    && CFStringGetCString(
+                        name,
+                        buffer.as_mut_ptr().cast(),
+                        buffer.len() as isize,
+                        UTF8,
+                    ) != 0
+                {
+                    if let Ok(label) = std::ffi::CStr::from_bytes_until_nul(&buffer) {
+                        owner = label.to_string_lossy().into_owned();
+                    }
+                }
+            }
             frames.push(WindowFrame {
+                owner,
                 x: x.round() as i32,
                 y: y.round() as i32,
                 width: width.round() as u32,

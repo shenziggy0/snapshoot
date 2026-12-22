@@ -1,7 +1,7 @@
 import React from 'react';
 import './tools.css';
 
-export default function ToolButton({ title, active, busy, disabled, onClick, primary, children }) {
+export default function ToolButton({ title, active = undefined, busy = undefined, disabled = false, onClick, primary = false, children }) {
     return (
         <button
             type='button'

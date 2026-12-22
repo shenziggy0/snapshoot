@@ -7,20 +7,31 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import Toaster from '../../../../components/Toaster';
 import { useToastStyle } from '../../../../hooks';
-import { captureActions, captureErrorKey, CaptureThumb, runCaptureAction } from '../../../QuickAccess/captureActions';
+import {
+    captureActions,
+    captureErrorKey,
+    CaptureThumb,
+    SharePreview,
+    runCaptureAction,
+} from '../../../QuickAccess/captureActions';
 import { useCaptureDrag } from '../../../Screenshot/useCaptureDrag';
 import History from '../History';
 import { useHistoryList } from './useHistoryList';
+import { confirm } from '@tauri-apps/api/dialog';
+import CaptureDetails from './CaptureDetails';
+import { filterCaptures, selectCapture, selectedCaptures } from './selection';
+import { previewComposition } from '../../../../utils/captureComposition';
 import CaptureComposition from './CaptureComposition';
 
-function ScreenshotTile({ item, selected, checked, onSelect, onCheck, onError }) {
+function ScreenshotTile({ item, selected, onSelect, onCheck, onError }) {
     const { t } = useTranslation();
     const drag = useCaptureDrag(item.id, onError);
     const date = new Date(item.createdAt).toLocaleString();
     const description = `${item.width} × ${item.height} · ${date}`;
     return (
         <li
-            className='recent-tile' data-selected={selected}
+            className='recent-tile'
+            data-selected={selected}
         >
             <button
                 type='button'
@@ -36,10 +47,19 @@ function ScreenshotTile({ item, selected, checked, onSelect, onCheck, onError })
             <label className='recent-caption'>
                 <input
                     type='checkbox'
-                    checked={checked}
+                    checked={selected}
                     onChange={onCheck}
                 />
-                <span><strong>{item.width} × {item.height}</strong><time>{date}</time></span>
+                <span className='min-w-0'>
+                    <strong>
+                        {item.favorite && '★ '}
+                        {item.width} × {item.height}
+                    </strong>
+                    <time>{date}</time>
+                    <span className='block truncate text-xs'>
+                        {[item.source, item.tags].filter(Boolean).join(' · ')}
+                    </span>
+                </span>
             </label>
         </li>
     );
@@ -49,14 +69,47 @@ function Screenshots({ reportError }) {
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
     const { items, error, loading } = useHistoryList('capture_history_list', 'capture-history-changed');
-    const [currentId, setCurrentId] = useState(null);
-    const [checkedIds, setCheckedIds] = useState([]);
+    const [ids, setIds] = useState([]);
+    const [sharing, setSharing] = useState(null);
     const [composition, setComposition] = useState(null);
-    const current = items.find((item) => item.id === currentId) ?? items[0];
-    const checked = checkedIds.map((id) => items.find((item) => item.id === id)).filter(Boolean);
-
+    const [maintaining, setMaintaining] = useState(false);
+    const [details, setDetails] = useState(null);
+    const [filters, setFilters] = useState({ query: '', favorites: false, today: false });
+    const filter = (key, value) => {
+        setFilters((previous) => ({ ...previous, [key]: value }));
+        setIds([]);
+        setDetails(null);
+    };
+    const visible = filterCaptures(items, filters);
+    const checked = selectedCaptures(visible, ids);
+    const current = checked.length === 1 ? checked[0] : null;
+    const maintain = async (repair) => {
+        setMaintaining(true);
+        try {
+            const checkExisting = repair && !error;
+            const warning = checkExisting ? 'review.verifyWarning' : repair ? 'review.repairWarning' : 'review.cleanWarning';
+            if (!(await confirm(t(warning), { type: 'warning' }))) return;
+            const count = await invoke('capture_history_maintain', { repair });
+            const message = checkExisting ? 'review.verified' : repair ? 'review.repaired' : 'review.cleaned';
+            toast.success(t(message, { count }), { style: toastStyle });
+            setIds([]);
+        } catch (cause) {
+            reportError(cause);
+        } finally {
+            setMaintaining(false);
+        }
+    };
     const run = async (action) => {
         try {
+            if (!current) return;
+            if (action === 'share') return setSharing(current);
+            if (action === 'delete') {
+                if (await confirm(t('review.removeImage'), { type: 'warning' })) {
+                    await invoke('capture_history_delete', { id: current.id });
+                    setIds([]);
+                }
+                return;
+            }
             const message =
                 action === 'recapture'
                     ? await invoke('recapture_region', { id: current.id })
@@ -66,74 +119,205 @@ function Screenshots({ reportError }) {
             reportError(cause);
         }
     };
-    const startComposition = (kind) => setComposition({ kind, items: checked });
+    const expired = items.filter((item) => !item.favorite && item.createdAt < Date.now() - 30 * 86400000);
+    const expire = async () => {
+        if (!(await confirm(t('review.ageWarning', { count: expired.length }), { type: 'warning' }))) return;
+        try {
+            await invoke('capture_history_expire', { ids: expired.map((i) => i.id) });
+            setIds([]);
+        } catch (e) {
+            reportError(e);
+        }
+    };
+    const preview = checked.length ? previewComposition('tutorial', checked) : null;
+    const startComposition = (kind) => {
+        const plan = previewComposition(kind, checked);
+        if (plan.error) return reportError(plan.error);
+        setComposition({ kind, items: checked });
+    };
 
     if (loading) return <p role='status'>{t('recent.loading')}</p>;
-    if (error) return <p role='alert'>{t(error)}</p>;
-    if (!current) return (
-        <div className='recent-empty'><Images /><p>{t('quick_access.empty_hint')}</p><Link to='/home'>{t('config.hotkey.screenshot_annotate')}</Link></div>
-    );
+    if (error)
+        return (
+            <div role='alert'>
+                <p>{t(error)}</p>
+                {error === 'review.indexBroken' && (
+                    <Button
+                        isLoading={maintaining}
+                        onPress={() => maintain(true)}
+                    >
+                        {t('review.repair')}
+                    </Button>
+                )}
+            </div>
+        );
     return (
         <div className='grid gap-4'>
+            {sharing && (
+                <SharePreview
+                    item={sharing}
+                    onClose={() => setSharing(null)}
+                    onSuccess={() => toast.success(t('quick_access.share_copied'), { style: toastStyle })}
+                />
+            )}
+            <div className='flex items-center gap-3 flex-wrap text-sm'>
+                <input
+                    type='search'
+                    className='rounded-lg px-3 py-2 grow bg-content1'
+                    value={filters.query}
+                    aria-label={t('review.search')}
+                    placeholder={t('review.search')}
+                    onChange={(e) => filter('query', e.target.value)}
+                />
+                {['favorites', 'today'].map((key) => (
+                    <label key={key}>
+                        <input
+                            type='checkbox'
+                            checked={filters[key]}
+                            onChange={(e) => filter(key, e.target.checked)}
+                        />{' '}
+                        {t('review.' + key)}
+                    </label>
+                ))}
+                <small>
+                    {visible.length} / {items.length} ·{' '}
+                    {(items.reduce((n, item) => n + (item.sizeBytes || 0), 0) / 1048576).toFixed(1)} MB
+                </small>
+            </div>
             <div
                 className='recent-actions'
                 aria-label={t('recent.screenshot_actions')}
             >
-                {captureActions.map(([action, key, Icon]) => (
-                    <Button
-                        key={action}
-                        size='sm'
-                        variant='flat'
-                        startContent={<Icon size={14} />}
-                        onPress={() => run(action)}
-                    >
-                        {t(key)}
-                    </Button>
-                ))}
-                {current.region && (
-                    <Button
-                        size='sm'
-                        variant='flat'
-                        onPress={() => run('recapture')}
-                    >
-                        {t('recent.recapture')}
-                    </Button>
+                {!checked.length && <p role='status'>{t('review.pick')}</p>}
+                {current && (
+                    <>
+                        {captureActions.map(([action, key, Icon]) => (
+                            <Button
+                                key={action}
+                                size='sm'
+                                variant='flat'
+                                startContent={<Icon size={14} />}
+                                onPress={() => run(action)}
+                            >
+                                {t(key)}
+                            </Button>
+                        ))}
+                        {current.region && (
+                            <Button
+                                size='sm'
+                                variant='flat'
+                                onPress={() => run('recapture')}
+                            >
+                                {t('recent.recapture')}
+                            </Button>
+                        )}
+                        <Button
+                            size='sm'
+                            onPress={() => setDetails(current.id)}
+                        >
+                            {t('review.metadata')}
+                        </Button>
+                        <Button
+                            size='sm'
+                            color='danger'
+                            variant='light'
+                            onPress={() => run('delete')}
+                        >
+                            {t('quick_access.delete')}
+                        </Button>
+                    </>
+                )}
+                {checked.length > 0 && (
+                    <>
+                        <span role='status'>{t('review.selected', { count: checked.length })}</span>
+                        <Button
+                            size='sm'
+                            variant='flat'
+                            onPress={() => setIds([])}
+                        >
+                            {t('review.deselect')}
+                        </Button>
+                        {checked.length === 2 && (
+                            <Button
+                                size='sm'
+                                onPress={() => startComposition('compare')}
+                            >
+                                {t('recent.compare')}
+                            </Button>
+                        )}
+                        <Button
+                            size='sm'
+                            onPress={() => startComposition('tutorial')}
+                        >
+                            {t('recent.tutorial')}
+                        </Button>
+                        {preview && (
+                            <small role='status'>
+                                {preview.error
+                                    ? t(preview.error)
+                                    : t('recent.tutorial') + ' · ' + preview.width + ' × ' + preview.height + ' px'}
+                                {preview.percent < 100 && t('review.shrink', { percent: preview.percent })}
+                            </small>
+                        )}
+                    </>
                 )}
             </div>
+            {current && details === current.id && (
+                <CaptureDetails
+                    key={current.id}
+                    item={current}
+                    reportError={reportError}
+                    onClose={() => setDetails(null)}
+                />
+            )}
+            {items.length > 0 && !visible.length && <p role='status'>{t('review.noResults')}</p>}
+            {!items.length && (
+                <div className='recent-empty'>
+                    <Images />
+                    <p>{t('quick_access.empty_hint')}</p>
+                    <Link to='/home'>{t('capture.start')}</Link>
+                </div>
+            )}
             <ul className='recent-gallery'>
-                {items.map((item) => (
+                {visible.map((item) => (
                     <ScreenshotTile
                         key={item.id}
                         item={item}
-                        selected={item.id === current.id}
-                        checked={checkedIds.includes(item.id)}
-                        onSelect={() => setCurrentId(item.id)}
+                        selected={ids.includes(item.id)}
+                        onSelect={() => setIds(selectCapture(ids, item.id))}
                         onCheck={(event) => {
                             const enabled = event.currentTarget.checked;
-                            setCheckedIds((ids) => (enabled ? [...ids, item.id] : ids.filter((id) => id !== item.id)));
+                            setIds((prev) => selectCapture(prev, item.id, enabled));
                         }}
                         onError={reportError}
                     />
                 ))}
             </ul>
-            <div className='recent-compose-actions'>
-                <Button
-                    size='sm'
-                    color='primary'
-                    isDisabled={checked.length !== 2}
-                    onPress={() => startComposition('compare')}
-                >
-                    {t('recent.compare')}
+            {items.length > 0 && (
+                <Button className='justify-self-start' size='sm' variant='light'
+                    isDisabled={maintaining} onPress={() => maintain(true)}>
+                    {t('review.verify')}
                 </Button>
+            )}
+            {expired.length > 0 && (
                 <Button
+                    className='justify-self-start'
                     size='sm'
-                    variant='flat'
-                    isDisabled={!checked.length}
-                    onPress={() => startComposition('tutorial')}
+                    variant='light'
+                    onPress={expire}
                 >
-                    {t('recent.tutorial')}
+                    {t('review.timeLimit')}
                 </Button>
-            </div>
+            )}
+            <Button
+                className='justify-self-start'
+                size='sm'
+                variant='light'
+                isLoading={maintaining}
+                onPress={() => maintain(false)}
+            >
+                {t('review.clean')}
+            </Button>
             {composition && (
                 <CaptureComposition
                     {...composition}
@@ -161,9 +345,14 @@ function Recordings({ reportError }) {
     if (loading) return <p role='status'>{t('recent.loading')}</p>;
     if (error) return <p role='alert'>{t(error)}</p>;
     const visible = items.filter(({ id }) => !forgotten.includes(id));
-    if (!visible.length) return (
-        <div className='recent-empty'><Video /><p>{t('record_history.empty')}</p><Link to='/record'>{t('config.record.label')}</Link></div>
-    );
+    if (!visible.length)
+        return (
+            <div className='recent-empty'>
+                <Video />
+                <p>{t('record_history.empty')}</p>
+                <Link to='/record'>{t('config.record.label')}</Link>
+            </div>
+        );
     return (
         <ul className='record-history-list'>
             {visible.map((item) => (
@@ -171,7 +360,16 @@ function Recordings({ reportError }) {
                     key={item.id}
                     className='record-history-card'
                 >
-                    <Video size={21} aria-hidden='true' /><strong className='select-text break-all text-sm' title={item.path}>{item.path.split(/[\\/]/).pop()}</strong>
+                    <Video
+                        size={21}
+                        aria-hidden='true'
+                    />
+                    <strong
+                        className='select-text break-all text-sm'
+                        title={item.path}
+                    >
+                        {item.path.split(/[\\/]/).pop()}
+                    </strong>
                     <span className='text-xs text-default-600'>
                         {new Date(item.createdAt).toLocaleString()} · {item.width} × {item.height} ·{' '}
                         {(item.durationMs / 1000).toFixed(1)} s
@@ -220,9 +418,13 @@ export default function Recent() {
     return (
         <>
             <Toaster />
-            <Tabs aria-label={t('config.recent.label')} selectedKey={tab} onSelectionChange={(key) => {
-                if (key !== tab) setParams({ tab: key }, { replace: true });
-            }}>
+            <Tabs
+                aria-label={t('config.recent.label')}
+                selectedKey={tab}
+                onSelectionChange={(key) => {
+                    if (key !== tab) setParams({ tab: String(key) }, { replace: true });
+                }}
+            >
                 <Tab
                     key='captures'
                     title={t('recent.screenshots')}
@@ -239,7 +441,10 @@ export default function Recent() {
                     key='translations'
                     title={t('recent.translations')}
                 >
-                    <History embedded initialId={params.get('item')} />
+                    <History
+                        embedded
+                        initialId={params.get('item')}
+                    />
                 </Tab>
             </Tabs>
         </>

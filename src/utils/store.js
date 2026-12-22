@@ -4,7 +4,8 @@ import { watch } from 'tauri-plugin-fs-watch-api';
 import { emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api';
 
-export let store = new Store();
+/** @type {Store} */
+export let store;
 let pendingThemeSave;
 
 export function saveAppTheme(mode) {

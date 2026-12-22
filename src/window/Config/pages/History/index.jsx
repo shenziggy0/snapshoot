@@ -144,7 +144,7 @@ export default function History({ embedded = false, initialId = null }) {
                                         <span className='history-entry-text'>
                                             <strong>{item.text}</strong>
                                             <span>{item.result}</span>
-                                            <small>{t(`languages.${item.source}`, item.source)} → {t(`languages.${item.target}`, item.target)}</small>
+                                            <small>{t(`languages.${item.source}`, { defaultValue: String(item.source) })} → {t(`languages.${item.target}`, { defaultValue: String(item.target) })}</small>
                                         </span>
                                         <time>{date.toLocaleDateString()}</time>
                                         <ChevronRight size={15} />

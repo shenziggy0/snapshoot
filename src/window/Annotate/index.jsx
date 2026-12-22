@@ -460,7 +460,7 @@ export default function Annotate() {
                                 value={textDraft.value}
                                 placeholder={t('annotate.text_placeholder')}
                                 onChange={(event) => {
-                                    const nextDraft = { ...textDraft, value: event.target.value };
+                                    const nextDraft = { ...textDraft, value: event.currentTarget.value };
                                     textDraftRef.current = nextDraft;
                                     setTextDraft(nextDraft);
                                 }}
@@ -469,7 +469,7 @@ export default function Annotate() {
                                     event.stopPropagation();
                                     if (event.key === 'Enter') {
                                         event.preventDefault();
-                                        const nextDraft = { ...textDraft, value: event.target.value };
+                                        const nextDraft = { ...textDraft, value: event.currentTarget.value };
                                         textDraftRef.current = nextDraft;
                                         finishText();
                                     } else if (event.key === 'Escape') {

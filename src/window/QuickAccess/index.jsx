@@ -1,5 +1,6 @@
 import { Check, History, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import './style.css';
+import { confirm } from '@tauri-apps/api/dialog';
 import { listen } from '@tauri-apps/api/event';
 import toast from 'react-hot-toast';
 import Toaster from '../../components/Toaster';
@@ -8,7 +9,7 @@ import { invoke } from '@tauri-apps/api';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useToastStyle } from '../../hooks';
-import { captureActions, captureErrorKey, CaptureThumb, runCaptureAction } from './captureActions';
+import { captureActions, captureErrorKey, CaptureThumb, SharePreview, runCaptureAction } from './captureActions';
 import { useCaptureDrag } from '../Screenshot/useCaptureDrag';
 
 const AUTO_HIDE_MS = 12000;
@@ -41,6 +42,7 @@ function DragCaptureButton({ item, onDragError, className, children, ...props })
 export default function QuickAccess() {
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
+    const [sharing, setSharing] = useState(null);
     const [items, setItems] = useState([]);
     const [current, setCurrent] = useState(null);
     const [showHistory, setShowHistory] = useState(false);
@@ -66,11 +68,11 @@ export default function QuickAccess() {
 
     const scheduleHide = useCallback(() => {
         clearTimeout(hideTimer.current);
-        if (hovering.current || focusing.current || showHistory) {
+        if (hovering.current || focusing.current || sharing || showHistory) {
             return;
         }
         hideTimer.current = setTimeout(hide, AUTO_HIDE_MS);
-    }, [hide, showHistory]);
+    }, [hide, sharing, showHistory]);
 
     const refresh = useCallback(async () => {
         try {
@@ -79,13 +81,17 @@ export default function QuickAccess() {
             setCurrent((previous) => next.find((item) => item.id === previous?.id) || next[0] || null);
             scheduleHide();
         } catch (error) {
-            console.error('load capture history failed', error);
+            setItems([]);
+            setCurrent(null);
+            toast.error(t(captureErrorKey(error)), { style: toastStyle });
         }
     }, [scheduleHide]);
 
     useEffect(() => {
         void refresh();
+        const changed = listen('capture-history-changed', refresh);
         const unlisten = listen('quick-access-update', (event) => {
+            setSharing(null);
             const item = event.payload;
             setItems((previous) => [item, ...previous.filter((candidate) => candidate.id !== item.id)].slice(0, 60));
             setCurrent(item);
@@ -95,6 +101,7 @@ export default function QuickAccess() {
         scheduleHide();
         return () => {
             clearTimeout(hideTimer.current);
+            changed.then((fn) => fn());
             unlisten.then((fn) => fn());
         };
     }, [hide, refresh, scheduleHide]);
@@ -104,6 +111,7 @@ export default function QuickAccess() {
             return;
         }
         try {
+            if (action === 'share') return setSharing(current);
             const message = await runCaptureAction(current, action);
             if (message) toast.success(t(message), { style: toastStyle });
         } catch (error) {
@@ -113,6 +121,7 @@ export default function QuickAccess() {
 
     const remove = async (id) => {
         try {
+            if (!await confirm(t('review.removeImage'), { type: 'warning' })) return;
             await invoke('capture_history_delete', { id });
             const next = items.filter((item) => item.id !== id);
             setItems(next);
@@ -120,12 +129,14 @@ export default function QuickAccess() {
                 setCurrent(next[0] || null);
             }
         } catch (error) {
-            toast.error(String(error), { style: toastStyle });
+            void refresh();
+            toast.error(t(captureErrorKey(error)), { style: toastStyle });
         }
     };
 
     const status = current
-        ? current.action === 'save'
+        ? ['recovered', 'long'].includes(current.action) ? t('quick_access.history')
+          : current.action === 'save'
             ? t('annotate.saved')
             : current.action === 'pin'
               ? t('annotate.pin')
@@ -138,6 +149,8 @@ export default function QuickAccess() {
     return (
         <div className='quick-window'>
             <Toaster />
+            {sharing && <SharePreview item={sharing} onClose={() => setSharing(null)}
+                onSuccess={() => toast.success(t('quick_access.share_copied'), { style: toastStyle })} />}
             <section
                 className='quick-card'
                 onMouseEnter={() => {

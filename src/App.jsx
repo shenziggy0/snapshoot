@@ -65,9 +65,8 @@ export default function App() {
             // Open menus and editors handle Escape before the window does.
             if (document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
             if (appWindow.label === 'screenshot') {
-                await invoke('screen_record_cancel');
-                await invoke('long_capture_cancel');
-                await invoke('hide_screenshot_window');
+                // The capture window owns Escape, including IME, recording and long capture.
+                return;
             } else if (appWindow.label === 'quick_access') {
                 await invoke('hide_quick_access_window');
             } else {

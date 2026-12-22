@@ -247,6 +247,9 @@
                 "view_log": "檢視記錄檔",
                 "view_config": "檢視設定",
                 "discussion": "Github 討論區"
+            },
+            "record": {
+                "begin": "開始錄影"
             }
         },
         "updater": {
@@ -503,7 +506,21 @@
             "draw_tools": "標註工具",
             "canvas": "截圖標註畫布",
             "recall_toolbar": "按右鍵或 Tab 顯示工具列",
-            "copy_text": "複製文字"
+            "copy_text": "複製文字",
+            "redact_copy": "遮蔽後複製"
+        },
+        "recent": {
+            "screenshots": "截圖"
+        },
+        "screen_record": {
+            "stop": "停止",
+            "cancel": "放棄"
+        },
+        "capture": {
+            "start": "開始截圖"
+        },
+        "quick_access": {
+            "share": "分享連結"
         }
     }
 }

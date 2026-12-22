@@ -216,6 +216,7 @@ export default function Pin() {
         }
     };
 
+    /** @type {Array<[string, string, typeof Copy]>} */
     const menuItems = [
         ['copy', 'pin.copy', Copy],
         ['save', 'pin.save', Download],

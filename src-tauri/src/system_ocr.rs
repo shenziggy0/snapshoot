@@ -154,6 +154,25 @@ mod tests {
     }
 }
 
+// Index text only after an explicit request. Never invoke network or plugin services here.
+pub(crate) fn recognize_local_bytes(bytes: &[u8]) -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::recognize(bytes, "auto").map(|layout| layout.text)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut temp = tempfile::Builder::new().suffix(".png").tempfile().map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut temp, bytes).map_err(|e| e.to_string())?;
+        recognize_windows_file(temp.path(), "auto")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = bytes;
+        Err("recognize.language_unsupported".into())
+    }
+}
+
 #[tauri::command(async)]
 pub fn system_ocr_layout(data: String, lang: Option<String>) -> Result<OcrLayout, String> {
     #[cfg(target_os = "macos")]

@@ -434,6 +434,13 @@
             "history": {
                 "label": "Histórico",
                 "title": "Histórico"
+            },
+            "home": {
+                "record": "Gravar ecrã",
+                "view_all": "Ver tudo"
+            },
+            "record": {
+                "begin": "Iniciar gravação"
             }
         },
         "translate": {
@@ -458,6 +465,23 @@
             "copy_text": "Copiar",
             "delete_space": "Apagar Espaço",
             "copy_img": "Copiar imagem"
+        },
+        "recent": {
+            "screenshots": "Capturas"
+        },
+        "screen_record": {
+            "stop": "Parar",
+            "cancel": "Descartar"
+        },
+        "annotate": {
+            "redact_copy": "Ocultar e copiar",
+            "ocr_overlay": "Extrair texto"
+        },
+        "capture": {
+            "start": "Capturar"
+        },
+        "quick_access": {
+            "share": "Partilhar ligação"
         }
     }
 }

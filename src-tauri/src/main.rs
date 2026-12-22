@@ -5,6 +5,7 @@ mod annotate;
 mod backup;
 #[cfg(target_os = "macos")]
 mod capture_macos;
+mod capture_source;
 mod clipboard;
 mod cmd;
 mod config;
@@ -13,6 +14,7 @@ mod hotkey;
 mod image_io;
 mod lang_detect;
 mod long_screenshot;
+mod managed_fs;
 #[cfg(target_os = "macos")]
 mod macos_permissions;
 mod pin;
@@ -205,7 +207,11 @@ fn main() {
             screen_record::screen_record_reveal_last,
             screen_record::screen_record_open_last,
             screen_record::screen_record_delete_last,
+            screen_record::export::recording_export,
+            screen_record::history::recording_rename,
             long_screenshot::long_capture_finish_copy,
+            long_screenshot::long_capture_prepare,
+            long_screenshot::long_capture_save,
             long_screenshot::long_capture_cancel,
             window::prepare_overlay_display,
             window::reveal_overlay,
@@ -227,6 +233,10 @@ fn main() {
             annotate::save_png_base64,
             annotate::open_ocr_from_png_base64,
             annotate::open_translate_from_png_base64,
+            quick_access::capture_history_describe,
+            quick_access::capture_history_text,
+            quick_access::capture_history_maintain,
+            quick_access::capture_share_destination,
             quick_access::capture_history_add,
             quick_access::capture_history_list,
             quick_access::capture_history_copy,
@@ -237,6 +247,7 @@ fn main() {
             quick_access::capture_history_ocr,
             quick_access::capture_history_delete,
             quick_access::capture_history_clear,
+            quick_access::capture_history_expire,
             quick_access::recapture_region,
             quick_access::capture_history_drag,
             quick_access::show_quick_access,
@@ -257,6 +268,10 @@ fn main() {
         .expect("error while running tauri application")
         // 窗口关闭不退出
         .run(|_app_handle, event| {
+            #[cfg(any(target_os = "macos", windows))]
+            if matches!(&event, tauri::RunEvent::Exit) {
+                quick_access::drag_cache::on_exit();
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if !ALLOW_EXIT.load(Ordering::SeqCst) {
                     api.prevent_exit();

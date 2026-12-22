@@ -18,6 +18,7 @@ export async function translate(text, from, to, options = {}) {
     const sign = md5(str);
 
     let res = await fetch(url, {
+        method: 'GET',
         query: {
             q: text,
             from: from,

@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+/** @type {Array<[string, typeof Sun]>} */
 const themes = [['light', Sun], ['dark', Moon], ['system', Monitor]];
 
 export default function AppearancePicker({ value, onChange }) {

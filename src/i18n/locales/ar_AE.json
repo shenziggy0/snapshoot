@@ -208,6 +208,13 @@
                 "view_config": "اعرض التكوين",
                 "discussion": "مناقشة جيتهب",
                 "issue": "ابلاغ المشكلة"
+            },
+            "home": {
+                "record": "تسجيل الشاشة",
+                "view_all": "عرض الكل"
+            },
+            "record": {
+                "begin": "بدء التسجيل"
             }
         },
         "updater": {
@@ -458,6 +465,23 @@
                     "token": "رمز"
                 }
             }
+        },
+        "recent": {
+            "screenshots": "لقطات الشاشة"
+        },
+        "screen_record": {
+            "stop": "إيقاف",
+            "cancel": "تجاهل"
+        },
+        "annotate": {
+            "redact_copy": "إخفاء ونسخ",
+            "ocr_overlay": "استخراج النص"
+        },
+        "capture": {
+            "start": "التقاط الشاشة"
+        },
+        "quick_access": {
+            "share": "مشاركة الرابط"
         }
     }
 }

@@ -48,6 +48,9 @@ export function placeResultPanel({ selection, toolbar, viewport, size, margin = 
     const right = viewport.w - margin;
     const bottom = viewport.h - margin;
     const width = Math.min(size.w, right - margin);
+    // The overlay uses this same height cap while a transcript is open.
+    const available = Math.max(1, bottom - margin);
+    const minHeight = Math.min(128, size.h, available);
     const aroundToolbar = [
         { x: margin, y: margin, right, bottom: toolbar.y - gap },
         { x: margin, y: toolbar.y + toolbar.h + gap, right, bottom },
@@ -89,6 +92,22 @@ export function placeResultPanel({ selection, toolbar, viewport, size, margin = 
         Number(b.readableOutside) - Number(a.readableOutside) ||
         b.rect.h - a.rect.h || a.covered - b.covered || a.distance - b.distance
     );
-    const rect = candidates[0]?.rect ?? { x: margin, y: margin, h: Math.max(1, bottom - margin) };
+    let rect = candidates[0]?.rect;
+    // An oversized toolbar must not make even the close button inaccessible.
+    if (!rect || rect.h < minHeight) {
+        rect = { x: margin, w: width, y: toolbar.y > viewport.h / 2 ? margin : bottom - minHeight, h: minHeight };
+    }
     return { left: rect.x, top: rect.y, width, maxHeight: rect.h };
+}
+
+// Mirror the CSS height cap before ResizeObserver reports the compact toolbar.
+export function placeTranscriptToolbar({ selection, size, viewport }) {
+    const h = Math.min(size.h, Math.max(48, Math.min(viewport.h - 164, viewport.h * 0.4)));
+    const position = placeToolbar({ selection, size: { ...size, h }, viewport });
+    const above = position.top - 16;
+    const below = viewport.h - position.top - h - 16;
+    if (Math.max(above, below) < 128) {
+        position.top = above >= below ? viewport.h - h - 8 : 8;
+    }
+    return { ...position, maxHeight: h };
 }

@@ -1,11 +1,11 @@
 import { invoke } from '@tauri-apps/api';
 import { Body, fetch } from '@tauri-apps/api/http';
 
-export async function backup(token, name) {
+export async function backup(token, name, options) {
     const drive_id = await driveId(token);
     const dir_id = await createDir(token, drive_id);
     const { file_id, upload_id, upload_url } = await createFile(token, drive_id, dir_id, name);
-    await invoke('aliyun', { operate: 'put', url: upload_url });
+    await invoke('aliyun', { operate: 'put', options, url: upload_url });
     const completed = await fetch('https://openapi.alipan.com/adrive/v1.0/openFile/complete', {
         method: 'POST',
         headers: {
@@ -56,11 +56,11 @@ export async function list(token) {
     }
 }
 
-export async function get(token, name) {
+export async function get(token, name, options) {
     const drive_id = await driveId(token);
     const file_id = await getFileByPath(token, drive_id, name);
     const url = await getDownloadUrl(token, drive_id, file_id);
-    await invoke('aliyun', { operate: 'get', url });
+    return invoke('aliyun', { operate: 'get', options, url });
 }
 
 export async function remove(token, name) {
@@ -135,6 +135,7 @@ export async function status(sid) {
 
 export async function userInfo(token) {
     const res = await fetch('https://openapi.alipan.com/oauth/users/info', {
+        method: 'GET',
         headers: {
             Authorization: `Bearer ${token}`,
         },

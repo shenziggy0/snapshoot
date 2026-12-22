@@ -107,6 +107,13 @@
                 "close_on_blur": "روی Blur ببندید",
                 "incremental_translate": "ترجمه افزایشی",
                 "target_language": "زبان مقصد"
+            },
+            "home": {
+                "record": "ضبط صفحه",
+                "view_all": "نمایش همه"
+            },
+            "record": {
+                "begin": "شروع ضبط"
             }
         },
         "translate": {
@@ -118,6 +125,23 @@
             "copy_text": "کپی",
             "delete_space": "پاک کردن فاصله",
             "copy_img": "کپی عکس"
+        },
+        "recent": {
+            "screenshots": "نماگرفت‌ها"
+        },
+        "screen_record": {
+            "stop": "توقف",
+            "cancel": "دور انداختن"
+        },
+        "annotate": {
+            "redact_copy": "پوشاندن و کپی",
+            "ocr_overlay": "استخراج متن"
+        },
+        "capture": {
+            "start": "گرفتن نماگرفت"
+        },
+        "quick_access": {
+            "share": "اشتراک پیوند"
         }
     }
 }

@@ -13,20 +13,25 @@ export const useVoice = () => {
             // 如果没在播放，开始播放。首次真正朗读时才创建 AudioContext，
             // 避免仅 import 模块就占用音频输出、阻止系统休眠。
             if (!audioContext) {
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                /** @type {Window & { webkitAudioContext?: typeof AudioContext }} */
+                const browser = window;
+                const Audio = window.AudioContext || browser.webkitAudioContext;
+                if (!Audio) throw new Error('Audio playback is not supported');
+                audioContext = new Audio();
             }
             audioContext.decodeAudioData(new Uint8Array(data).buffer, (buffer) => {
-                source = audioContext.createBufferSource();
-                source.buffer = buffer;
-                source.connect(audioContext.destination);
-                source.start();
-                source.onended = () => {
-                    source.disconnect();
-                    source = null;
+                const playing = audioContext.createBufferSource();
+                source = playing;
+                playing.buffer = buffer;
+                playing.connect(audioContext.destination);
+                playing.onended = () => {
+                    playing.disconnect();
+                    if (source === playing) source = null;
                 };
+                playing.start();
             });
         }
-    });
+    }, []);
 
     return playOrStop;
 };

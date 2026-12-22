@@ -354,14 +354,18 @@ fn capture_screen_to(x: i32, y: i32, path: &Path) -> Result<(), String> {
 /// Grab the monitor under the cursor. The overlay window must already be
 /// ordered out; this does not create or show one.
 pub fn capture_for_overlay() -> Result<(), String> {
-    capture_overlay_region(None)
+    capture_overlay_region(None, 0)
 }
 
-pub(crate) fn capture_overlay_region(region: Option<SavedCaptureRegion>) -> Result<(), String> {
+pub(crate) fn capture_overlay_region(region: Option<SavedCaptureRegion>, request_id: u64) -> Result<(), String> {
     let target = match region.as_ref() {
         Some(saved) => resolve_saved_region(saved)?,
         None => capture_target_at_mouse()?,
     };
+    // Sample the original window stack before the PNG encoder or overlay can change it.
+    let source = if INTENT.lock().unwrap().as_str() == "annotate" {
+        crate::capture_source::snapshot(request_id, &target)
+    } else { None };
     let path = full_screenshot_path();
     let _ = std::fs::remove_file(&path);
     #[cfg(target_os = "macos")]
@@ -376,6 +380,9 @@ pub(crate) fn capture_overlay_region(region: Option<SavedCaptureRegion>) -> Resu
             return Err("quick_access.recapture_unavailable".into());
         }
         *PREFILLED_SELECTION.lock().unwrap() = Some(saved.pixels);
+    }
+    if let Some(snapshot) = source {
+        crate::capture_source::attach(request_id, snapshot);
     }
     *RECORD_TARGET.lock().unwrap() = Some(target);
     Ok(())

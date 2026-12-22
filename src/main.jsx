@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { NextUIProvider } from '@nextui-org/react';
 import { MotionConfig } from 'framer-motion';
@@ -38,10 +39,13 @@ function Providers() {
     );
 }
 
-Promise.all([initStore(), initEnv()])
-    .catch((error) => {
-        // A slow or failed watcher must not leave a hidden capture webview
-        // mounted with no React tree at all.
-        console.error('app bootstrap failed', error);
-    })
-    .finally(() => ReactDOM.createRoot(rootElement).render(<Providers />));
+// An environment lookup failure must not race the actual configuration path.
+Promise.allSettled([initStore(), initEnv()]).then(([configuration, environment]) => {
+    if (configuration.status === 'rejected') {
+        console.error('Unable to open configuration directory', configuration.reason);
+        rootElement.textContent = 'Snapshoot 无法打开配置目录 / Configuration directory unavailable';
+        return;
+    }
+    if (environment.status === 'rejected') console.error('Environment lookup failed', environment.reason);
+    ReactDOM.createRoot(rootElement).render(<Providers />);
+});

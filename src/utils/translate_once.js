@@ -30,8 +30,12 @@ export async function translateOnce(text, targetOverride) {
         hasEnabledService = true;
         try {
             const service = await loader();
-            const language = service.Language || {};
-            const sourceLanguage = language.auto ?? 'auto';
+            if (!service || typeof service !== 'object' || !('translate' in service) || typeof service.translate !== 'function') {
+                throw new Error('translate.inline_no_service');
+            }
+            const language = 'Language' in service && service.Language && typeof service.Language === 'object'
+                ? service.Language : {};
+            const sourceLanguage = 'auto' in language ? language.auto ?? 'auto' : 'auto';
             if (!Object.prototype.hasOwnProperty.call(language, targetPreference)) {
                 continue;
             }

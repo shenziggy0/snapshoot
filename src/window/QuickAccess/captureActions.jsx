@@ -3,8 +3,11 @@ import { convertFileSrc } from '@tauri-apps/api/tauri';
 import { save } from '@tauri-apps/api/dialog';
 import { writeText } from '@tauri-apps/api/clipboard';
 import { invoke } from '@tauri-apps/api';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
+/** @type {Array<[string, string, typeof Copy]>} */
 export const captureActions = [
     ['copy', 'annotate.copy', Copy],
     ['edit', 'quick_access.edit', Pencil],
@@ -14,10 +17,14 @@ export const captureActions = [
     ['share', 'quick_access.share', Upload],
 ];
 
+export function captureThumbUrl(item) {
+    return `${convertFileSrc(item.thumbPath)}?v=${item.thumbRevision || item.createdAt}`;
+}
+
 export function CaptureThumb({ item }) {
     return (
         <img
-            src={`${convertFileSrc(item.thumbPath)}?v=${item.createdAt}`}
+            src={captureThumbUrl(item)}
             alt=''
             draggable={false}
         />
@@ -43,10 +50,82 @@ export async function runCaptureAction(item, action) {
         );
         return saved ? 'annotate.saved' : null;
     }
-    if (action === 'share') {
-        await writeText(await invoke('capture_history_share', { id }));
-        return 'quick_access.share_copied';
-    }
+    if (action === 'share') throw new Error('review.confirmUpload');
     await invoke(`capture_history_${action}`, { id });
     return action === 'copy' ? 'annotate.copied' : null;
+}
+
+// Keep the preview and destination fixed while background history updates arrive.
+export function SharePreview({ item, onClose, onSuccess }) {
+    const { t } = useTranslation();
+    const dialog = useRef(null);
+    const [destination, setDestination] = useState('');
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [loaded, setLoaded] = useState(false);
+    const [uploaded, setUploaded] = useState('');
+    useEffect(() => {
+        const node = dialog.current;
+        if (node.showModal) node.showModal();
+        else node.setAttribute('open', '');
+        invoke('capture_share_destination').then(setDestination, (e) => setError(captureErrorKey(e)));
+        return () => node.close?.();
+    }, []);
+    const send = async () => {
+        if (busy || !loaded || !destination) return;
+        setBusy(true);
+        let link = uploaded;
+        try {
+            link ||= await invoke('capture_history_share', { id: item.id, destination });
+            setUploaded(link);
+            await writeText(link);
+            onSuccess();
+            onClose();
+        } catch (e) {
+            setError(link ? 'review.linkFailed' : captureErrorKey(e));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return createPortal(
+        <dialog
+            ref={dialog}
+            aria-modal='true'
+            aria-label={t('review.confirmUpload')}
+            className='share-preview'
+            onCancel={(event) => {
+                event.preventDefault();
+                if (!busy) onClose();
+            }}
+        >
+            <img
+                src={convertFileSrc(item.path)}
+                alt={t('recent.screenshots')}
+                onLoad={() => setLoaded(true)}
+                onError={() => setError('recent.capture_missing')}
+            />
+            <p>
+                {item.width} × {item.height} · {new Date(item.createdAt).toLocaleString()}
+            </p>
+            {destination && <p className='break-all'>{destination}/snapshoot/captures/</p>}
+            {error && <p role='alert'>{t(error)}</p>}
+            <div className='flex justify-end gap-2'>
+                <button
+                    type='button'
+                    disabled={busy}
+                    onClick={onClose}
+                >
+                    {t('common.cancel')}
+                </button>
+                <button
+                    type='button'
+                    disabled={!loaded || !destination || busy}
+                    onClick={send}
+                >
+                    {t(uploaded ? 'annotate.copy' : 'review.confirmUpload')}
+                </button>
+            </div>
+        </dialog>,
+        document.body
+    );
 }

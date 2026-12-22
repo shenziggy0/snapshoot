@@ -208,6 +208,13 @@
                 "view_log": "Журнал",
                 "view_config": "Конфигурация",
                 "discussion": "Обсуждение на GitHub"
+            },
+            "home": {
+                "record": "Запись экрана",
+                "view_all": "Показать все"
+            },
+            "record": {
+                "begin": "Начать запись"
             }
         },
         "updater": {
@@ -458,6 +465,23 @@
             "copy_text": "Копировать",
             "delete_newline": "Удалить новую строку",
             "delete_space": "Удалить пробелы"
+        },
+        "recent": {
+            "screenshots": "Снимки экрана"
+        },
+        "screen_record": {
+            "stop": "Стоп",
+            "cancel": "Отменить запись"
+        },
+        "annotate": {
+            "redact_copy": "Скрыть и скопировать",
+            "ocr_overlay": "Распознать текст"
+        },
+        "capture": {
+            "start": "Сделать снимок"
+        },
+        "quick_access": {
+            "share": "Поделиться ссылкой"
         }
     }
 }

@@ -189,6 +189,13 @@
                 "community": "Comunidad",
                 "check_update": "Comprobar actualizaciones",
                 "issue": "Incidencia"
+            },
+            "home": {
+                "record": "Grabar pantalla",
+                "view_all": "Ver todo"
+            },
+            "record": {
+                "begin": "Iniciar grabación"
             }
         },
         "updater": {
@@ -318,6 +325,23 @@
             "speak": "Hablar",
             "copy": "Copiar",
             "retry": "Intentar de nuevo"
+        },
+        "recent": {
+            "screenshots": "Capturas"
+        },
+        "screen_record": {
+            "stop": "Detener",
+            "cancel": "Descartar"
+        },
+        "annotate": {
+            "redact_copy": "Ocultar y copiar",
+            "ocr_overlay": "Extraer texto"
+        },
+        "capture": {
+            "start": "Capturar"
+        },
+        "quick_access": {
+            "share": "Compartir enlace"
         }
     }
 }

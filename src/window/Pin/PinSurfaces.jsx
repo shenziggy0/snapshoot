@@ -32,7 +32,7 @@ export function DockHint() {
 }
 
 // Clipboard notes are readable; OCR cards also allow editing and returning to the original.
-export function PinnedText({ dock, text, onChange, onOriginal, busy, error, retry }) {
+export function PinnedText({ dock, text, onChange = undefined, onOriginal = undefined, busy = false, error, retry = undefined }) {
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
     const title = t(onChange ? 'capture_card.text' : 'annotate.text');

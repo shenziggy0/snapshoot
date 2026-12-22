@@ -9,6 +9,32 @@
                     "title": "Lingva"
                 }
             }
+        },
+        "config": {
+            "home": {
+                "record": "Skjermopptak",
+                "view_all": "Vis alle"
+            },
+            "record": {
+                "begin": "Start opptak"
+            }
+        },
+        "recent": {
+            "screenshots": "Skjermbilder"
+        },
+        "screen_record": {
+            "stop": "Stopp",
+            "cancel": "Forkast"
+        },
+        "annotate": {
+            "redact_copy": "Skjul og kopier",
+            "ocr_overlay": "Hent tekst"
+        },
+        "capture": {
+            "start": "Ta skjermbilde"
+        },
+        "quick_access": {
+            "share": "Del lenke"
         }
     }
 }

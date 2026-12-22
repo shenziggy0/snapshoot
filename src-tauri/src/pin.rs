@@ -301,7 +301,7 @@ fn notify_no_image() {
 #[tauri::command]
 pub fn annotate_pin(window: tauri::Window) -> Result<(), String> {
     let meta = meta_for(&window)?;
-    let _ = crate::window::open_edit_overlay(&meta.path);
+    let _ = crate::window::open_edit_overlay(&meta.path, String::new());
     Ok(())
 }
 

@@ -61,6 +61,11 @@ export default function InlineResultPanel({ result, selection, viewport, toolbar
             </header>
             <div className='capture-result-scroll'>
                 <div ref={contentRef} className='capture-result-content'>
+                    {result.restored && (
+                        <button type='button' className='capture-result-copy' onClick={onRetry}>
+                            <RotateCw />{t('review.ocrAgain')}
+                        </button>
+                    )}
                     {result.status === 'loading' ? (
                         <p role='status' className='capture-result-message'>
                             <LoaderCircle className='motion-safe:animate-spin' />

@@ -396,6 +396,13 @@
             "history": {
                 "label": "Cronologia",
                 "title": "Cronologia"
+            },
+            "home": {
+                "record": "Registra schermo",
+                "view_all": "Mostra tutto"
+            },
+            "record": {
+                "begin": "Avvia registrazione"
             }
         },
         "translate": {
@@ -420,6 +427,23 @@
             "copy_text": "Copia",
             "delete_space": "Elimina spazio",
             "copy_img": "Copia immagine"
+        },
+        "recent": {
+            "screenshots": "Schermate"
+        },
+        "screen_record": {
+            "stop": "Ferma",
+            "cancel": "Scarta"
+        },
+        "annotate": {
+            "redact_copy": "Oscura e copia",
+            "ocr_overlay": "Estrai testo"
+        },
+        "capture": {
+            "start": "Cattura"
+        },
+        "quick_access": {
+            "share": "Condividi link"
         }
     }
 }

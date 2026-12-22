@@ -10,7 +10,12 @@ import { atom, useAtom } from 'jotai';
 import { useConfig } from '../../../hooks';
 
 export const base64Atom = atom('');
-export const focusedLineAtom = atom(null);
+/**
+ * @typedef {{ x: number, y: number, width: number, height: number }} LineBounds
+ * @typedef {{ base64: string, index: number, layout: { width: number, height: number, lines: LineBounds[] } }} FocusedLine
+ */
+/** @type {import('jotai').PrimitiveAtom<FocusedLine | null>} */
+export const focusedLineAtom = atom(/** @type {FocusedLine | null} */ (null));
 
 function lineViewBox(line, image) {
     const padding = Math.max(16, line.height);

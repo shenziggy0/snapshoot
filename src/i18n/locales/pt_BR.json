@@ -208,6 +208,13 @@
                 "view_log": "Exibir Registro",
                 "view_config": "Exibir Configuração",
                 "discussion": "Discussão no GitHub"
+            },
+            "home": {
+                "record": "Gravar tela",
+                "view_all": "Ver tudo"
+            },
+            "record": {
+                "begin": "Iniciar gravação"
             }
         },
         "updater": {
@@ -458,6 +465,23 @@
             "copy_text": "Copiar",
             "delete_newline": "Excluir Quebra de Linha",
             "delete_space": "Excluir Espaço"
+        },
+        "recent": {
+            "screenshots": "Capturas"
+        },
+        "screen_record": {
+            "stop": "Parar",
+            "cancel": "Descartar"
+        },
+        "annotate": {
+            "redact_copy": "Ocultar e copiar",
+            "ocr_overlay": "Extrair texto"
+        },
+        "capture": {
+            "start": "Capturar"
+        },
+        "quick_access": {
+            "share": "Compartilhar link"
         }
     }
 }

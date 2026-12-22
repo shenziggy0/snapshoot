@@ -133,6 +133,10 @@ jobs:
                   version: 9
             - name: Install Dependencies
               run: pnpm install --frozen-lockfile
+            - name: 检查截图、编辑与备份逻辑
+              run: pnpm test
+            - name: 运行 Rust 工作区测试
+              run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
             - name: Build and Package
               run: |
                   pnpm tauri build --target ${{ matrix.target }} --bundles app
@@ -178,6 +182,10 @@ jobs:
                   version: 9
             - name: Install Dependencies
               run: pnpm install --frozen-lockfile
+            - name: 检查截图、编辑与备份逻辑
+              run: pnpm test
+            - name: 运行 Rust 工作区测试
+              run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
             - name: Build and Package
               run: |
                   pnpm tauri build -b nsis --target ${{ matrix.target }}

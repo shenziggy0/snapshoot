@@ -116,12 +116,11 @@ export default function Translate() {
                 }
                 moveTimeout = setTimeout(async () => {
                     if (appWindow.label === 'translate') {
-                        let position = await appWindow.outerPosition();
+                        const physical = await appWindow.outerPosition();
                         const monitor = await currentMonitor();
-                        const factor = monitor.scaleFactor;
-                        position = position.toLogical(factor);
-                        await store.set('translate_window_position_x', parseInt(position.x));
-                        await store.set('translate_window_position_y', parseInt(position.y));
+                        const position = physical.toLogical(monitor?.scaleFactor ?? await appWindow.scaleFactor());
+                        await store.set('translate_window_position_x', Math.trunc(position.x));
+                        await store.set('translate_window_position_y', Math.trunc(position.y));
                         await store.save();
                     }
                 }, 100);
@@ -142,12 +141,11 @@ export default function Translate() {
                 }
                 resizeTimeout = setTimeout(async () => {
                     if (appWindow.label === 'translate') {
-                        let size = await appWindow.outerSize();
+                        const physical = await appWindow.outerSize();
                         const monitor = await currentMonitor();
-                        const factor = monitor.scaleFactor;
-                        size = size.toLogical(factor);
-                        await store.set('translate_window_height', parseInt(size.height));
-                        await store.set('translate_window_width', parseInt(size.width));
+                        const size = physical.toLogical(monitor?.scaleFactor ?? await appWindow.scaleFactor());
+                        await store.set('translate_window_height', Math.trunc(size.height));
+                        await store.set('translate_window_width', Math.trunc(size.width));
                         await store.save();
                     }
                 }, 100);

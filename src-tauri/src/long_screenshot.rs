@@ -382,7 +382,7 @@ impl LongCaptureManager {
         Ok(())
     }
 
-    pub fn finish_copy(&self) -> Result<(), String> {
+    fn finish(&self, copy: bool) -> Result<(), String> {
         let cancelled = Arc::new(AtomicBool::new(false));
         let session = {
             let mut slot = self.active.lock().unwrap();
@@ -419,7 +419,11 @@ impl LongCaptureManager {
             Session::Outputting(_) => unreachable!(),
         };
 
-        let output = output_capture(&image, &cancelled);
+        let output = if copy {
+            output_capture(&image, &cancelled)
+        } else {
+            write_png(&cut_image_path(), &image).map_err(|err| err.to_string())
+        };
         let mut slot = self.active.lock().unwrap();
         if let Err(error) = output {
             if cancelled.load(Ordering::SeqCst) {
@@ -429,6 +433,14 @@ impl LongCaptureManager {
             warn!("long capture output failed: {error}");
             *slot = Some(Session::Frozen(image));
             return Err(MSG_COPY_RETRY.into());
+        }
+        if !copy {
+            if cancelled.load(Ordering::SeqCst) {
+                *slot = None;
+                return Err(MSG_FINISH_FAILED.into());
+            }
+            *slot = Some(Session::Frozen(image));
+            return Ok(());
         }
         info!("long capture copied: {}x{}", image.width(), image.height());
         *slot = None;
@@ -539,10 +551,70 @@ pub fn overlay_set_hit_rects(rects: Vec<OverlayHitRect>) {
 
 #[tauri::command(async)]
 pub fn long_capture_finish_copy(manager: State<'_, LongCaptureManager>) -> Result<(), String> {
-    manager.finish_copy()
+    manager.finish(true)
+}
+
+// Freeze before opening a file dialog so the dialog cannot appear in the stitched image.
+#[tauri::command(async)]
+pub fn long_capture_prepare(manager: State<'_, LongCaptureManager>) -> Result<String, String> {
+    manager.finish(false)?;
+    Ok(cut_image_path().to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
+pub fn long_capture_save(
+    manager: State<'_, LongCaptureManager>,
+    path: Option<String>,
+    request_id: u64,
+    source_pixels: Option<CaptureRegion>,
+) -> Result<(), String> {
+    let image = {
+        let guard = manager.active.lock().unwrap();
+        if crate::window::overlay_boot_state().0 != request_id {
+            return Err(MSG_FINISH_FAILED.into());
+        }
+        match guard.as_ref() {
+            Some(Session::Frozen(image)) => image.clone(),
+            _ => return Err(MSG_FINISH_FAILED.into()),
+        }
+    };
+    let Some(path) = path else {
+        let source = source_pixels
+            .map(|pixels| crate::capture_source::selected(request_id, pixels))
+            .unwrap_or_default();
+        return crate::quick_access::store_long_image(&image, source);
+    };
+    let destination = crate::image_io::ensure_png_extension(path);
+    save_stitched(&image, &destination).map_err(|e| e.to_string())
+}
+
+fn save_stitched(
+    image: &DynamicImage,
+    destination: &std::path::Path,
+) -> Result<(), crate::error::Error> {
+    let mut temp =
+        tempfile::NamedTempFile::new_in(destination.parent().unwrap_or(std::path::Path::new(".")))?;
+    image.write_to(temp.as_file_mut(), image::ImageFormat::Png)?;
+    temp.as_file().sync_all()?;
+    temp.persist(destination).map_err(|e| e.error)?;
+    Ok(())
 }
 
 #[tauri::command]
 pub fn long_capture_cancel() {
     abandon_active();
+}
+
+#[cfg(test)]
+mod output_tests {
+    #[test]
+    fn saved_long_png_round_trips_all_pixels() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("long.png");
+        let pixels =
+            image::RgbaImage::from_fn(16, 1200, |x, y| image::Rgba([x as u8, y as u8, 32, 255]));
+        let source = image::DynamicImage::ImageRgba8(pixels);
+        super::save_stitched(&source, &path).unwrap();
+        assert_eq!(image::open(path).unwrap(), source);
+    }
 }

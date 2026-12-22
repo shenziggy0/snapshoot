@@ -335,8 +335,10 @@ fn run_steps(dir: &Path) -> Result<(), String> {
         "smoke".to_string(),
         Some(true),
         None,
+        None,
+        None,
     )?;
-    if crate::quick_access::capture_history_list().is_empty() {
+    if crate::quick_access::capture_history_list()?.is_empty() {
         return Err("capture history is empty".into());
     }
     on_main(crate::window::hide_screenshot_window)?;

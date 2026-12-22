@@ -1,3 +1,4 @@
+/** @returns {import('react').CSSProperties} */
 export const useToastStyle = () => ({
     background: 'var(--snap-panel)',
     color: 'var(--snap-text)',

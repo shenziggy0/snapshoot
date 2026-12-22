@@ -58,42 +58,42 @@ export async function translate(text, from, to) {
         throw new Error(`Words not yet included: ${text}`);
     }
 
-    const resultMap = [...entryNodes].reduce((dict, entryNode) => {
-        const wordTranslateResult = dict['result'] || new WordTranslateResult([], []);
-
-        if (wordTranslateResult.pronunciations.length === 0) {
-            const pronunciationNodes = entryNode.querySelectorAll('.dpron-i');
-            const pronunciations = [...pronunciationNodes].map((pronunciationNode) => {
-                const region = pronunciationNode.querySelector('.region').innerText;
-                const symbol = pronunciationNode.querySelector('.pron').innerText;
-                let voice = pronunciationNode.querySelector('.daud source').src;
-                voice = voice.replace(/^https?:\/\/[^/]+/, 'https://dictionary.cambridge.org');
-                voice = voice.replace(/^tauri:\/\/[^/]+/, 'https://dictionary.cambridge.org');
-                return new Pronunciation(region, symbol, voice);
-            });
-            wordTranslateResult.pronunciations.push(...pronunciations);
+    const result = new WordTranslateResult([], []);
+    for (const entry of entryNodes) {
+        if (!result.pronunciations.length) {
+            for (const node of entry.querySelectorAll('.dpron-i')) {
+                const region = node.querySelector('.region')?.textContent?.trim() ?? '';
+                const symbol = node.querySelector('.pron')?.textContent?.trim() ?? '';
+                const src = node.querySelector('.daud source')?.getAttribute('src');
+                let voice = '';
+                if (src) {
+                    try {
+                        const audio = new URL(src, url);
+                        if (audio.origin === 'https://dictionary.cambridge.org') voice = audio.href;
+                    } catch {
+                        // A missing or malformed audio source must not discard the definition.
+                    }
+                }
+                if (region || symbol || voice) result.pronunciations.push(new Pronunciation(region, symbol, voice));
+            }
         }
-
-        const wordPos = entryNode.querySelector('.posgram')?.innerText;
-        const defBlockNodes = entryNode.querySelectorAll('.sense-body.dsense_b .def-block.ddef_block');
-        const explanations = [...defBlockNodes].map((defBlockNode) => {
-            const trait =
-                wordPos ?? defBlockNode.querySelector('.ddef_h .def.ddef_d.db').innerText.replace(/\s+/g, ' ').trim();
-            const explains = defBlockNode.querySelector('.def-body.ddef_b .trans.dtrans.dtrans-se.break-cj').innerText;
-            return new Explanation(trait, explains.split(';'));
-        });
-        wordTranslateResult.explanations.push(...explanations);
-
-        dict['result'] = wordTranslateResult;
-        return dict;
-    }, {});
-    for (let i of resultMap.result.pronunciations) {
-        const res = await fetch(i.voice, { responseType: 3 });
-        if (res.ok) {
-            i.voice = res.data;
+        const wordPos = entry.querySelector('.posgram')?.textContent?.trim();
+        for (const block of entry.querySelectorAll('.sense-body.dsense_b .def-block.ddef_block')) {
+            const trait = wordPos || block.querySelector('.ddef_h .def.ddef_d.db')?.textContent?.replace(/\s+/g, ' ').trim() || '';
+            const translation = block.querySelector('.def-body.ddef_b .trans.dtrans.dtrans-se.break-cj')?.textContent?.trim();
+            if (translation) result.explanations.push(new Explanation(trait, translation.split(';')));
         }
     }
-    return resultMap.result;
+    for (const entry of result.pronunciations) {
+        if (!entry.voice) continue;
+        try {
+            const audio = await fetch(entry.voice, { method: 'GET', responseType: 3 });
+            entry.voice = audio.ok ? audio.data : null;
+        } catch {
+            entry.voice = null;
+        }
+    }
+    return result;
 }
 
 export * from './Config';
