@@ -18,14 +18,21 @@ name: Package
 # Version comes from a git tag and is never guessed. It is written only on
 # the runner (package.json, tauri.conf.json, Cargo.toml), not committed:
 # - Use workflow from a tag: that tag name
-# - Use workflow from a branch: the nearest v* tag (git describe --abbrev=0)
+# - Use workflow from a branch: supply an existing v* tag and its commit.
 # After a single leading v is removed, the version must be major.minor.patch
 # or the run fails. The -N-gSHA suffix from git describe is not stripped
 # into a version. Tags inherited from upstream Pot (3.0.x, updater) do not
-# match v* and are ignored. If HEAD is not exactly on the chosen tag, the
-# run warns and still uses that tag.
+# match v* and are ignored. Always build the tagged source, even when the
+# workflow itself includes a newer toolchain fix.
 on:
     workflow_dispatch:
+        inputs:
+            release_tag:
+                description: 从分支启动时填写已有版本标签，例如 v1.5.0
+                type: string
+            release_commit:
+                description: 从分支启动时填写标签对应的完整提交号
+                type: string
 permissions:
     contents: read
 
@@ -39,8 +46,7 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v4
               with:
-                  # Full history, including tags, so the selected or nearest
-                  # v* tag can be resolved. Do not guess a version from a shallow clone.
+                  # Resolve the requested tag from local history.
                   fetch-depth: 0
                   fetch-tags: true
                   persist-credentials: false
@@ -54,16 +60,17 @@ jobs:
               env:
                   REF_TYPE: ${{ github.ref_type }}
                   REF_NAME: ${{ github.ref_name }}
+                  REQUESTED_TAG: ${{ inputs.release_tag }}
+                  REQUESTED_COMMIT: ${{ inputs.release_commit }}
               run: |
                   set -euo pipefail
 
                   if [ "$REF_TYPE" = "tag" ]; then
                       RAW_TAG="$REF_NAME"
+                      EXPECTED_COMMIT=$(git rev-parse HEAD)
                   else
-                      if ! RAW_TAG=$(git describe --tags --abbrev=0 --match 'v*'); then
-                          echo "::error::No reachable v* tag. Push a tag such as v1.2.4, or choose that tag under Run workflow > Use workflow from. Refusing to guess a version."
-                          exit 1
-                      fi
+                      RAW_TAG="$REQUESTED_TAG"
+                      EXPECTED_COMMIT="$REQUESTED_COMMIT"
                   fi
 
                   VERSION="${RAW_TAG#v}"
@@ -72,27 +79,29 @@ jobs:
                       exit 1
                   fi
 
-                  HEAD_COMMIT=$(git rev-parse HEAD)
                   if ! TAG_COMMIT=$(git rev-parse -q --verify "refs/tags/${RAW_TAG}^{commit}"); then
                       echo "::error::Cannot resolve tag '${RAW_TAG}' to a commit."
                       exit 1
                   fi
 
-                  echo "Version: ${VERSION} (tag: ${RAW_TAG})"
+                  if [ "$TAG_COMMIT" != "$EXPECTED_COMMIT" ]; then
+                      echo "::error::The tag must match the requested release commit."
+                      exit 1
+                  fi
+                  echo "Version: ${VERSION} (tag: ${RAW_TAG}, source: ${TAG_COMMIT})"
+                  echo "COMMIT=${TAG_COMMIT}" >> "$GITHUB_OUTPUT"
                   echo "TAG=${RAW_TAG}" >> "$GITHUB_OUTPUT"
                   echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
-                  if [ "$TAG_COMMIT" != "$HEAD_COMMIT" ]; then
-                      echo "::warning::HEAD ${HEAD_COMMIT} is not exactly tag ${RAW_TAG} (${TAG_COMMIT}). This build includes commits after that tag and still uses its version."
-                  fi
             - name: Stage release source
               shell: bash
               env:
                   VERSION: ${{ steps.outputstep.outputs.VERSION }}
+                  RELEASE_COMMIT: ${{ steps.outputstep.outputs.COMMIT }}
                   SOURCE_DIR: ${{ runner.temp }}/snapshoot-release-source
               run: |
                   set -euo pipefail
                   mkdir "$SOURCE_DIR"
-                  git archive HEAD | tar -x -C "$SOURCE_DIR"
+                  git archive "$RELEASE_COMMIT" | tar -x -C "$SOURCE_DIR"
                   cd "$SOURCE_DIR"
                   sed -i "s/\"version\":.*/\"version\": \"$VERSION\",/g" package.json
                   sed -i "s/\"version\":.*/\"version\": \"$VERSION\"/g" src-tauri/tauri.conf.json
@@ -152,6 +161,9 @@ jobs:
 
     build-for-windows:
         needs: change-version
+        env:
+            # MSVC 18 requires standard coroutines for the C++/WinRT headers.
+            CXXFLAGS_x86_64_pc_windows_msvc: /std:c++20
         strategy:
             fail-fast: false
             matrix:
