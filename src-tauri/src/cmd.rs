@@ -80,12 +80,11 @@ pub fn reload_store() {
         warn!("reload_store called before APP initialized");
         return;
     };
-    let state = app.state::<StoreWrapper>();
-    let mut store = state
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Err(err) = store.load() {
+    let Some(state) = app.try_state::<StoreWrapper>() else {
+        warn!("reload_store called before StoreWrapper initialized");
+        return;
+    };
+    if let Err(err) = state.0.reload() {
         warn!("Failed to reload store: {err}");
     }
 }
@@ -107,7 +106,7 @@ pub fn cut_image(
         error!("Get Cache Dir Failed");
         return;
     };
-    app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
+    app_cache_dir_path.push(&app_handle.config().identifier);
     app_cache_dir_path.push("pot_screenshot.png");
     if !app_cache_dir_path.exists() {
         return;
@@ -141,7 +140,7 @@ pub fn get_base64(app_handle: tauri::AppHandle) -> String {
         error!("Get Cache Dir Failed");
         return String::new();
     };
-    app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
+    app_cache_dir_path.push(&app_handle.config().identifier);
     app_cache_dir_path.push("pot_screenshot_cut.png");
     if !app_cache_dir_path.exists() {
         return "".to_string();
@@ -174,7 +173,7 @@ pub fn copy_img(app_handle: tauri::AppHandle, width: usize, height: usize) -> Re
 
     let mut app_cache_dir_path =
         cache_dir().ok_or_else(|| Error::Error("Get Cache Dir Failed".into()))?;
-    app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
+    app_cache_dir_path.push(&app_handle.config().identifier);
     app_cache_dir_path.push("pot_screenshot_cut.png");
     let data = ImageReader::open(app_cache_dir_path)?.decode()?;
 
@@ -262,7 +261,7 @@ pub fn install_plugin(path_list: Vec<String>) -> Result<i32, Error> {
     let config_path =
         dirs::config_dir().ok_or_else(|| Error::Error("config directory is unavailable".into()))?;
     let plugins_root = config_path
-        .join(&app.config().tauri.bundle.identifier)
+        .join(&app.config().identifier)
         .join("plugins");
 
     let mut success_count = 0;
@@ -284,7 +283,7 @@ fn checked_plugin_dir(plugin_type: &str, plugin_name: &str) -> Result<PathBuf, E
         .ok_or_else(|| Error::Error("application is not initialized".into()))?;
     let config_path =
         dirs::config_dir().ok_or_else(|| Error::Error("config directory is unavailable".into()))?;
-    let config_path = config_path.join(&app.config().tauri.bundle.identifier);
+    let config_path = config_path.join(&app.config().identifier);
     let plugins_root = config_path
         .join("plugins")
         .canonicalize()
@@ -366,7 +365,7 @@ pub fn font_list() -> Result<Vec<String>, Error> {
 }
 
 #[tauri::command]
-pub fn open_devtools(window: tauri::Window) {
+pub fn open_devtools(window: tauri::WebviewWindow) {
     #[cfg(any(debug_assertions, feature = "devtools"))]
     {
         if !window.is_devtools_open() {

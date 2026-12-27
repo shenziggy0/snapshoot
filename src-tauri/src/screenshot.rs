@@ -6,7 +6,9 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Mutex;
+#[cfg(not(target_os = "macos"))]
 use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
 
 static RECORD_TARGET: Mutex<Option<CaptureTarget>> = Mutex::new(None);
 
@@ -226,8 +228,8 @@ pub(crate) fn resolve_saved_region(region: &SavedCaptureRegion) -> Result<Captur
     let targets = APP
         .get()
         .and_then(|app| {
-            app.get_window("screenshot")
-                .or_else(|| app.get_window("config"))
+            app.get_webview_window("screenshot")
+                .or_else(|| app.get_webview_window("config"))
         })
         .ok_or_else(unavailable)?
         .available_monitors()
@@ -463,9 +465,6 @@ pub(crate) fn rgba_spread(rgba: &[u8], width: u32, height: u32) -> u8 {
 
 pub fn report_capture_failure(detail: &str) {
     warn!("screen capture failed: {detail}");
-    let parent = APP
-        .get()
-        .and_then(|app| app.get_window("config").or_else(|| app.get_window("main")));
     let text = if detail == "quick_access.recapture_unavailable" {
         "显示器或缩放已变化，请重新框选截图。".to_string()
     } else if cfg!(target_os = "macos") {
@@ -474,7 +473,9 @@ pub fn report_capture_failure(detail: &str) {
     } else {
         format!("截图失败：{detail}")
     };
-    tauri::api::dialog::message(parent.as_ref(), "无法截取屏幕", text);
+    if let Some(app) = APP.get() {
+        app.dialog().message(text).title("无法截取屏幕").show(|_| {});
+    }
 }
 
 /// One small handshake replaces the old intent + whole-PNG-over-IPC pair.

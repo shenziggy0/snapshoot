@@ -2,7 +2,7 @@ use super::mouse_physical_position;
 use crate::APP;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::{Manager, Window};
+use tauri::{Manager, WebviewWindow};
 
 /// CSS-pixel rectangles that must keep receiving clicks (the toolbar) while
 /// the rest of the overlay lets the page underneath handle the wheel.
@@ -26,11 +26,11 @@ pub(crate) fn long_capture_click_through() -> bool {
     OVERLAY_CLICK_THROUGH.load(Ordering::SeqCst)
 }
 
-fn screenshot_handle() -> Option<Window> {
-    APP.get()?.get_window("screenshot")
+fn screenshot_handle() -> Option<WebviewWindow> {
+    APP.get()?.get_webview_window("screenshot")
 }
 
-fn apply_click_through(window: &Window, click_through: bool) {
+fn apply_click_through(window: &WebviewWindow, click_through: bool) {
     OVERLAY_CLICK_THROUGH.store(click_through, Ordering::SeqCst);
     // Tauri's Windows implementation applies this on a later turn of the UI
     // thread. Set the extended style here so a wheel replay in the same call
@@ -41,7 +41,7 @@ fn apply_click_through(window: &Window, click_through: bool) {
 }
 
 #[cfg(windows)]
-fn set_click_through_style(window: &Window, click_through: bool) {
+fn set_click_through_style(window: &WebviewWindow, click_through: bool) {
     #[link(name = "user32")]
     extern "system" {
         fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32) -> isize;
@@ -87,7 +87,7 @@ fn set_click_through_style(window: &Window, click_through: bool) {
     }
 }
 
-fn cursor_over_controls(window: &Window) -> bool {
+fn cursor_over_controls(window: &WebviewWindow) -> bool {
     let rects = lock_hit_rects().clone();
     if rects.is_empty() {
         return false;
@@ -115,7 +115,7 @@ fn cursor_over_controls(window: &Window) -> bool {
     })
 }
 
-fn refresh_click_through(window: Window) {
+fn refresh_click_through(window: WebviewWindow) {
     if OVERLAY_PASS_STOP.load(Ordering::SeqCst) {
         apply_click_through(&window, false);
         return;
@@ -231,7 +231,7 @@ pub(crate) fn leave_record_mode(close: bool) {
 }
 
 #[cfg(windows)]
-fn set_excluded_from_capture(window: &Window, exclude: bool) -> Result<(), String> {
+fn set_excluded_from_capture(window: &WebviewWindow, exclude: bool) -> Result<(), String> {
     // Tauri's `hwnd()` is `windows 0.39`, which is a different type from the
     // `windows 0.58` dependency used here. The handle is a pointer either way.
     #[link(name = "user32")]
@@ -276,7 +276,7 @@ pub(crate) fn forward_long_capture_scroll(
 
 #[cfg(windows)]
 fn forward_scroll_windows(
-    window: &Window,
+    window: &WebviewWindow,
     delta_y: i32,
     center_x: f64,
     center_y: f64,

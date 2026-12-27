@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api';
-import { save } from '@tauri-apps/api/dialog';
+import { invoke } from '@tauri-apps/api/core';
+import { save } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
-import { convertFileSrc } from '@tauri-apps/api/tauri';
-import { appWindow } from '@tauri-apps/api/window';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { appWindow } from '../../utils/tauriWindow';
 import toast from 'react-hot-toast';
 import { loadCaptureImage } from '../../utils/captureImage';
 import { placeImage } from './geometry';

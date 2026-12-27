@@ -8,20 +8,18 @@ use crate::config::{get, set};
 use crate::StringWrapper;
 use crate::APP;
 use log::{info, warn};
-use tauri::{Manager, Monitor, Window, WindowBuilder};
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-use window_shadows::set_shadow;
+use tauri::{Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-fn get_daemon_window() -> Option<Window> {
+fn get_daemon_window() -> Option<WebviewWindow> {
     let app_handle = APP.get()?;
-    match app_handle.get_window("daemon") {
+    match app_handle.get_webview_window("daemon") {
         Some(v) => Some(v),
         None => {
             warn!("Daemon window not found, create new daemon window!");
-            WindowBuilder::new(
+            WebviewWindowBuilder::new(
                 app_handle,
                 "daemon",
-                tauri::WindowUrl::App("daemon.html".into()),
+                WebviewUrl::App("daemon.html".into()),
             )
             .title("Daemon")
             .visible(false)
@@ -87,12 +85,12 @@ pub(crate) fn monitor_at_mouse() -> Monitor {
 pub(crate) fn new_overlay_builder(
     label: impl Into<String>,
     title: impl Into<String>,
-) -> WindowBuilder<'static, tauri::Wry> {
+) -> WebviewWindowBuilder<'static, tauri::Wry, tauri::AppHandle> {
     let app_handle = APP.get().expect("APP initialized before building overlay");
-    let mut builder = WindowBuilder::new(
+    let mut builder = WebviewWindowBuilder::new(
         app_handle,
         label,
-        tauri::WindowUrl::App("index.html".into()),
+        WebviewUrl::App("index.html".into()),
     )
     .title(title)
     .visible(false)
@@ -117,18 +115,18 @@ pub(crate) fn new_overlay_builder(
     builder
 }
 
-fn build_window(label: &str, title: &str) -> Option<(Window, bool)> {
+fn build_window(label: &str, title: &str) -> Option<(WebviewWindow, bool)> {
     build_window_at(label, title, "index.html")
 }
 
-fn build_window_at(label: &str, title: &str, initial_path: &str) -> Option<(Window, bool)> {
+fn build_window_at(label: &str, title: &str, initial_path: &str) -> Option<(WebviewWindow, bool)> {
     let (mouse_x, mouse_y) = mouse_physical_position();
     let position = get_current_monitor(mouse_x, mouse_y)
         .map(|m| *m.position())
         .unwrap_or(tauri::PhysicalPosition { x: 0, y: 0 });
 
     let app_handle = APP.get()?;
-    match app_handle.get_window(label) {
+    match app_handle.get_webview_window(label) {
         Some(v) => {
             info!("Window existence: {}", label);
             // set_focus alone leaves a minimized window minimized.
@@ -139,15 +137,16 @@ fn build_window_at(label: &str, title: &str, initial_path: &str) -> Option<(Wind
         }
         None => {
             info!("Window not existence, Creating new window: {}", label);
-            let mut builder = tauri::WindowBuilder::new(
+            let mut builder = WebviewWindowBuilder::new(
                 app_handle,
                 label,
-                tauri::WindowUrl::App(initial_path.into()),
+                WebviewUrl::App(initial_path.into()),
             )
             .position(position.x.into(), position.y.into())
             .focused(true)
             .title(title)
-            .visible(false);
+            .visible(false)
+            .shadow(label != "screenshot");
 
             #[cfg(target_os = "macos")]
             {
@@ -164,10 +163,6 @@ fn build_window_at(label: &str, title: &str, initial_path: &str) -> Option<(Wind
                 .map_err(|err| warn!("build window {label} failed: {err}"))
                 .ok()?;
 
-            if label != "screenshot" {
-                #[cfg(not(target_os = "linux"))]
-                set_shadow(&window, true).unwrap_or_default();
-            }
             let _ = window.current_monitor();
             Some((window, false))
         }
@@ -222,7 +217,7 @@ pub fn open_capture_privacy_settings(source: &str) -> Result<(), String> {
     }
 }
 
-fn translate_window() -> Option<Window> {
+fn translate_window() -> Option<WebviewWindow> {
     use mouse_position::mouse_position::Position;
     let (x, y) = mouse_physical_position();
     let mut mouse_position = Position { x, y };

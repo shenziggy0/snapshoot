@@ -1,7 +1,7 @@
 import { ChevronDown, Languages, RotateCw } from 'lucide-react';
 import { Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Button } from '@nextui-org/react';
 import { atom, useAtom, useSetAtom, useAtomValue } from 'jotai';
-import { fetch, Body } from '@tauri-apps/api/http';
+import { fetch, Body } from '../../../utils/tauriHttp';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect } from 'react';
 import { nanoid } from 'nanoid';

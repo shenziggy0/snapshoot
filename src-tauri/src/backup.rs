@@ -49,9 +49,10 @@ fn preferences(
 static BACKUP_ACCESS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn app_config_dir(app: &tauri::AppHandle) -> io::Result<PathBuf> {
-    app.path_resolver()
+    use tauri::Manager;
+    app.path()
         .app_config_dir()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "无法定位应用配置目录"))
+        .map_err(|_| io::Error::new(io::ErrorKind::NotFound, "无法定位应用配置目录"))
 }
 
 // SQLite itself opens these files by name. Validate its auxiliary files too,

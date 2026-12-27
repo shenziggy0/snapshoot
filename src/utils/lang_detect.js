@@ -1,5 +1,5 @@
-import { fetch, Body } from '@tauri-apps/api/http';
-import { invoke } from '@tauri-apps/api';
+import { fetch, Body } from './tauriHttp';
+import { invoke } from '@tauri-apps/api/core';
 import { store } from './store';
 
 // https://fanyi-api.baidu.com/product/113

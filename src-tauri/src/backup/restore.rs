@@ -2,8 +2,8 @@ use super::*;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
-use tauri::Manager;
-use tauri_plugin_store::{with_store, StoreBuilder, StoreCollection};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_store::StoreExt;
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -196,29 +196,22 @@ impl Replacements {
     }
 }
 
-// Tauri 的前端 Store 会在应用退出时自动保存。更新两个缓存，避免退出时写回恢复前的配置。
+// Tauri 的前端 Store 会在应用退出时自动保存。更新缓存，避免退出时写回恢复前的配置。
 fn refresh_stores(path: PathBuf, config: Config) {
     let Some(app) = crate::APP.get() else { return };
-    let make_store = || {
-        StoreBuilder::new(app.clone(), path.clone())
-            .defaults(config.clone())
-            .build()
-    };
-    let state = app.state::<crate::config::StoreWrapper>();
-    *state
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = make_store();
-    if let Err(error) = with_store(
-        app.clone(),
-        app.state::<StoreCollection<_>>(),
-        &path,
-        |store| {
-            *store = make_store();
-            Ok(())
-        },
-    ) {
-        log::warn!("恢复后重新加载配置失败: {error}");
+    match app.store(&path) {
+        Ok(store) => {
+            store.clear();
+            for (k, v) in config {
+                store.set(k, v);
+            }
+            if let Err(error) = store.save() {
+                log::warn!("恢复后保存配置缓存失败: {error}");
+            }
+        }
+        Err(error) => {
+            log::warn!("恢复后重新加载配置失败: {error}");
+        }
     }
 }
 
@@ -309,11 +302,13 @@ pub(super) async fn restore_archive(
                 "\nExisting settings are damaged. The change count is approximate. Original bytes are archived separately."
             });
         }
-        if !tauri::api::dialog::blocking::confirm(
-            app.get_window("config").as_ref(),
-            "Snapshoot",
-            message,
-        ) {
+        if !app
+            .dialog()
+            .message(message)
+            .title("Snapshoot")
+            .buttons(MessageDialogButtons::OkCancel)
+            .blocking_show()
+        {
             return Ok("cancelled".into());
         }
     }

@@ -14,9 +14,9 @@ mod hotkey;
 mod image_io;
 mod lang_detect;
 mod long_screenshot;
-mod managed_fs;
 #[cfg(target_os = "macos")]
 mod macos_permissions;
+mod managed_fs;
 mod pin;
 mod pin_desktop;
 mod quick_access;
@@ -25,8 +25,8 @@ mod screenshot;
 mod server;
 mod smoke;
 mod system_ocr;
-mod tray;
 mod translate_stream;
+mod tray;
 mod updater;
 mod window;
 mod windows_list;
@@ -43,9 +43,9 @@ use server::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use system_ocr::*;
-use tauri::api::notification::Notification;
 use tauri::Manager;
-use tauri_plugin_log::LogTarget;
+use tauri_plugin_log::{Target, TargetKind};
+use tauri_plugin_notification::NotificationExt;
 use tray::*;
 use updater::check_update;
 use window::config_window;
@@ -61,16 +61,19 @@ pub struct StringWrapper(pub Mutex<String>);
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, cwd| {
-            Notification::new(&app.config().tauri.bundle.identifier)
+            let _ = app
+                .notification()
+                .builder()
                 .title("Snapshoot is already running. Please do not start it again!")
                 .body(cwd)
-                .icon("snapshoot")
-                .show()
-                .ok();
+                .show();
         }))
         .plugin(
-            tauri_plugin_log::Builder::default()
-                .targets([LogTarget::LogDir, LogTarget::Stdout])
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    Target::new(TargetKind::LogDir { file_name: None }),
+                    Target::new(TargetKind::Stdout),
+                ])
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(
@@ -79,8 +82,14 @@ fn main() {
         ))
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .plugin(tauri_plugin_fs_watch::init())
-        .system_tray(tauri::SystemTray::new())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             info!("============== Start App ==============");
             #[cfg(target_os = "macos")]
@@ -90,12 +99,12 @@ fn main() {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
             // Global AppHandle
-            APP.get_or_init(|| app.handle());
+            APP.get_or_init(|| app.handle().clone());
             // Init Config
             info!("Init Config Store");
             init_config(app);
             #[cfg(target_os = "macos")]
-            if !smoke::enabled() && !macos_permissions::prepare(&app.handle(), !is_first_run()) {
+            if !smoke::enabled() && !macos_permissions::prepare(app.handle(), !is_first_run()) {
                 let trusted =
                     macos_accessibility_client::accessibility::application_is_trusted_with_prompt();
                 info!("MacOS Accessibility Trusted: {}", trusted);
@@ -109,18 +118,20 @@ fn main() {
             app.manage(StringWrapper(Mutex::new("".to_string())));
             app.manage(long_screenshot::LongCaptureManager::default());
             app.manage(screen_record::ScreenRecordManager::default());
-            // Update Tray Menu
-            update_tray(app.app_handle(), "".to_string(), "".to_string());
+            // Init & Update Tray Menu
+            init_tray(app.handle())?;
+            update_tray(app.handle().clone(), "".to_string(), "".to_string());
             // Start http server
             start_server();
             // Register Global Shortcut
             match register_shortcut("all") {
                 Ok(()) => {}
                 Err(e) => {
-                    let _ = Notification::new(app.config().tauri.bundle.identifier.clone())
+                    let _ = app
+                        .notification()
+                        .builder()
                         .title("Failed to register global shortcut")
                         .body(&e)
-                        .icon("snapshoot")
                         .show();
                 }
             }
@@ -134,8 +145,12 @@ fn main() {
                 }
             }
             // Check Update
-            check_update(app.handle());
-            if get("translate_detect_engine").and_then(|v| v.as_str().map(str::to_owned)).as_deref() == Some("local") {
+            check_update(app.handle().clone());
+            if get("translate_detect_engine")
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .as_deref()
+                == Some("local")
+            {
                 init_lang_detect();
             }
             let clipboard_monitor = match get("clipboard_monitor").and_then(|v| v.as_bool()) {
@@ -148,7 +163,7 @@ fn main() {
             app.manage(ClipboardMonitorEnableWrapper(Mutex::new(
                 clipboard_monitor.to_string(),
             )));
-            start_clipboard_monitor(app.handle());
+            start_clipboard_monitor(app.handle().clone());
             pin::cleanup_stale_pins();
             if let Some(count) = smoke::capture_bench_count() {
                 std::thread::spawn(move || smoke::run_capture_bench(count));
@@ -262,7 +277,6 @@ fn main() {
             pin::save_pin_image,
             pin::translate_pin_image
         ])
-        .on_system_tray_event(tray_event_handler)
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         // 窗口关闭不退出

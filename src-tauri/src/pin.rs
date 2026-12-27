@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tauri::api::notification::Notification;
-use tauri::{PhysicalPosition, PhysicalSize, WindowEvent};
+use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 
 static NEXT_PIN: AtomicU64 = AtomicU64::new(1);
 static CASCADE: AtomicI32 = AtomicI32::new(0);
@@ -261,7 +261,7 @@ pub(crate) fn open_pin_text(text: String) {
 }
 
 #[tauri::command]
-pub fn pin_text_content(window: tauri::Window) -> Result<String, String> {
+pub fn pin_text_content(window: WebviewWindow) -> Result<String, String> {
     let label = window.label().to_string();
     pin_texts()
         .get(&label)
@@ -269,7 +269,7 @@ pub fn pin_text_content(window: tauri::Window) -> Result<String, String> {
         .ok_or_else(|| format!("text pin not found: {label}"))
 }
 
-fn meta_for(window: &tauri::Window) -> Result<PinMeta, String> {
+fn meta_for(window: &WebviewWindow) -> Result<PinMeta, String> {
     let label = window.label().to_string();
     pins()
         .get(&label)
@@ -293,15 +293,16 @@ fn notify_no_image() {
         Some("zh_cn") | Some("zh_tw") => ("无法贴图", "剪贴板中没有图片"),
         _ => ("Cannot pin", "No image on the clipboard"),
     };
-    let _ = Notification::new(&app.config().tauri.bundle.identifier)
+    let _ = app
+        .notification()
+        .builder()
         .title(title)
         .body(body)
-        .icon("snapshoot")
         .show();
 }
 
 #[tauri::command]
-pub fn annotate_pin(window: tauri::Window) -> Result<(), String> {
+pub fn annotate_pin(window: WebviewWindow) -> Result<(), String> {
     let meta = meta_for(&window)?;
     let _ = crate::window::open_edit_overlay(&meta.path, String::new());
     Ok(())
@@ -321,7 +322,7 @@ pub async fn pin_png_base64(data: String, start_with_text: Option<bool>, anchor:
 }
 
 #[tauri::command]
-pub fn pin_image_base64(window: tauri::Window) -> Result<String, String> {
+pub fn pin_image_base64(window: WebviewWindow) -> Result<String, String> {
     let meta = meta_for(&window)?;
     let bytes = std::fs::read(&meta.path).map_err(|err| format!("read pin image: {err}"))?;
     if bytes.is_empty() {
@@ -331,7 +332,7 @@ pub fn pin_image_base64(window: tauri::Window) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn pin_window_info(window: tauri::Window) -> Result<PinInfo, String> {
+pub fn pin_window_info(window: WebviewWindow) -> Result<PinInfo, String> {
     let meta = meta_for(&window)?;
     Ok(PinInfo {
         path: meta.path.to_string_lossy().to_string(),
@@ -343,7 +344,7 @@ pub fn pin_window_info(window: tauri::Window) -> Result<PinInfo, String> {
 }
 
 #[tauri::command]
-pub fn copy_pin_image(window: tauri::Window) -> Result<(), String> {
+pub fn copy_pin_image(window: WebviewWindow) -> Result<(), String> {
     let meta = meta_for(&window)?;
     crate::image_io::clipboard_on_main(move || {
         let image = image::open(&meta.path).map_err(|err| err.to_string())?;
@@ -352,7 +353,7 @@ pub fn copy_pin_image(window: tauri::Window) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn save_pin_image(window: tauri::Window, path: String) -> Result<(), String> {
+pub fn save_pin_image(window: WebviewWindow, path: String) -> Result<(), String> {
     let meta = meta_for(&window)?;
     let dest = ensure_png_extension(path);
     if let Some(parent) = dest.parent() {
@@ -363,7 +364,7 @@ pub fn save_pin_image(window: tauri::Window, path: String) -> Result<(), String>
 }
 
 #[tauri::command]
-pub fn translate_pin_image(window: tauri::Window) -> Result<(), String> {
+pub fn translate_pin_image(window: WebviewWindow) -> Result<(), String> {
     let meta = meta_for(&window)?;
     copy_pin_file_to_cut(&meta)?;
     spawn_main(image_translate)

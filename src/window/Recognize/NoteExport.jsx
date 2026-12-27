@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { NotebookPen } from 'lucide-react';
 import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@nextui-org/react';
-import { invoke } from '@tauri-apps/api/tauri';
-import { writeText } from '@tauri-apps/api/clipboard';
+import { invoke } from '@tauri-apps/api/core';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { translateOnce } from '../../utils/translate_once';

@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 #[cfg(target_os = "windows")]
 mod windows;
@@ -356,7 +356,10 @@ impl ScreenRecordManager {
                 let id = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
                 *active = Some(recorder);
                 *lock_or_recover(&self.last) = None;
-                if let Some(window) = APP.get().and_then(|app| app.get_window("record_result")) {
+                if let Some(window) = APP
+                    .get()
+                    .and_then(|app| app.get_webview_window("record_result"))
+                {
                     let _ = window.close();
                 }
                 crate::tray::set_recording(true);
@@ -422,7 +425,7 @@ impl ScreenRecordManager {
             result: result.clone(),
         });
         if let Some(app) = APP.get() {
-            let _ = app.emit_all("record-history-changed", ());
+            let _ = app.emit("record-history-changed", ());
         }
         let _ =
             crate::image_io::spawn_main(move || crate::window::record_result_window(clipboard_ok));
@@ -459,7 +462,7 @@ pub fn screen_record_hotkey() {
             if let Some(app) = APP.get() {
                 if let Err(err) = app.state::<ScreenRecordManager>().stop() {
                     log::warn!("record hotkey stop: {err}");
-                    let _ = app.emit_all("screen-record-error", err);
+                    let _ = app.emit("screen-record-error", err);
                 }
             }
         });
@@ -581,7 +584,7 @@ pub fn screen_record_delete_last(
     let path = delete_recording(&mut lock_or_recover(&manager.last), id)?;
     let _ = history::forget_file(&path);
     if let Some(app) = APP.get() {
-        let _ = app.emit_all("record-history-changed", ());
+        let _ = app.emit("record-history-changed", ());
     }
     Ok(())
 }

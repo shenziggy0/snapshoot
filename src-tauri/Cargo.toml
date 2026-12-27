@@ -14,18 +14,24 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [build-dependencies]
-tauri-build = { version = "1.5", features = [] }
+tauri-build = { version = "2.5", features = [] }
 cc = "1.1.31"
 
 [dependencies]
-
-tauri = { version = "1.8", features = [ "macos-private-api", "dialog-save", "dialog-open", "dialog-confirm", "fs-exists", "fs-read-dir", "fs-read-file", "protocol-asset", "shell-open", "clipboard-write-text", "os-all", "http-request", "http-multipart", "notification-all", "global-shortcut-all", "window-close", "window-minimize", "window-maximize", "window-unmaximize", "window-show", "window-hide", "window-set-always-on-top", "window-set-size", "window-set-position", "window-set-focus", "window-start-dragging", "path-all", "system-tray"] }
-tauri-plugin-single-instance = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "fa8ee1d4f2115bf1201cb4b4082d343476c01785" }
-tauri-plugin-autostart = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "fa8ee1d4f2115bf1201cb4b4082d343476c01785" }
-tauri-plugin-fs-watch = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "fa8ee1d4f2115bf1201cb4b4082d343476c01785" }
-tauri-plugin-store = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "fa8ee1d4f2115bf1201cb4b4082d343476c01785" }
-tauri-plugin-log = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "fa8ee1d4f2115bf1201cb4b4082d343476c01785" }
-tauri-plugin-sql = { git = "https://github.com/tauri-apps/plugins-workspace", rev = "fa8ee1d4f2115bf1201cb4b4082d343476c01785", features = ["sqlite"] }
+tauri = { version = "2.13", features = ["macos-private-api", "protocol-asset", "tray-icon", "image-png", "image-ico"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-clipboard-manager = "2.5"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-fs = { version = "2.8", features = ["watch"] }
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-http = "2.10"
+tauri-plugin-log = "2.10"
+tauri-plugin-notification = "2.8"
+tauri-plugin-opener = "2.7"
+tauri-plugin-os = "2.4"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-sql = { version = "2.7", features = ["sqlite"] }
+tauri-plugin-store = "2.5"
 serde = { version = "1.0", features = ["derive"] }
 selection = "1.2.0"
 serde_json = "1.0"
@@ -55,7 +61,6 @@ long-stitch = { path = "long-stitch" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 macos-accessibility-client = "0.0.1"
-window-shadows = "0.2"
 core-graphics = { version = "0.23.2", features = ["highsierra"] }
 core-foundation = "0.9.4"
 foreign-types = "0.5"
@@ -63,16 +68,14 @@ objc = "0.2"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows = {version="0.58.0",features= ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Graphics_Imaging", "Media_Ocr", "Foundation", "Globalization", "Storage", "Storage_Streams", "Foundation_Metadata", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Media_MediaFoundation", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_System_Com", "Win32_System_Performance", "Win32_System_WinRT_Graphics_Capture", "Win32_System_WinRT_Direct3D11", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
-window-shadows = "0.2"
+windows = { version = "0.58.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Graphics_Imaging", "Media_Ocr", "Foundation", "Globalization", "Storage", "Storage_Streams", "Foundation_Metadata", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Media_MediaFoundation", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_System_Com", "Win32_System_Performance", "Win32_System_WinRT_Graphics_Capture", "Win32_System_WinRT_Direct3D11", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 #openssl
 
 [features]
-# this feature is used for production builds or when `devPath` points to the filesystem
-# DO NOT REMOVE!!
-custom-protocol = ["tauri/custom-protocol"]
+# Kept as a no-op feature for compatibility with existing build scripts/workflows.
+custom-protocol = []
 devtools = ["tauri/devtools"]
 
 [lints.rust]
@@ -80,8 +83,3 @@ devtools = ["tauri/devtools"]
 # rustc rejects that hyphenated name in a check-cfg value, so suppress the
 # false positive for these dependency macros.
 unexpected_cfgs = "allow"
-
-# Rust 1.78+ debug builds run UB checks; single-instance v1 dereferences a null
-# pointer on Windows and aborts at startup. Release builds are unaffected.
-[profile.dev.package.tauri-plugin-single-instance]
-debug-assertions = false

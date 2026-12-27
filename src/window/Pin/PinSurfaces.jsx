@@ -1,6 +1,6 @@
 import { Copy, FileText, Image, PanelTopOpen, RotateCw, X } from 'lucide-react';
-import { appWindow } from '@tauri-apps/api/window';
-import { writeText } from '@tauri-apps/api/clipboard';
+import { appWindow } from '../../utils/tauriWindow';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useTranslation } from 'react-i18next';
 import React from 'react';
 import toast from 'react-hot-toast';

@@ -1,62 +1,105 @@
 use crate::clipboard::*;
 use crate::config::{get, set};
-use crate::window::config_window;
-use crate::window::input_translate;
-use crate::window::ocr_recognize;
-use crate::window::ocr_translate;
-use crate::window::updater_window;
+use crate::window::{
+    config_window, input_translate, ocr_recognize, ocr_translate, updater_window,
+};
 use log::info;
-use tauri::CustomMenuItem;
-use tauri::GlobalShortcutManager;
-use tauri::SystemTrayEvent;
-use tauri::SystemTrayMenu;
-use tauri::SystemTrayMenuItem;
-use tauri::SystemTraySubmenu;
-use tauri::{AppHandle, Manager};
+use tauri::image::Image;
+use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, SubmenuBuilder};
+#[cfg(target_os = "windows")]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
+use tauri_plugin_opener::OpenerExt;
+
+pub(crate) const TRAY_ID: &str = "main";
+
+fn default_tray_icon() -> Option<Image<'static>> {
+    #[cfg(target_os = "macos")]
+    let bytes: &[u8] = include_bytes!("../icons_mac/tray.ico");
+    #[cfg(not(target_os = "macos"))]
+    let bytes: &[u8] = include_bytes!("../icons/icon.png");
+
+    match image::load_from_memory(bytes) {
+        Ok(img) => {
+            let rgba = img.into_rgba8();
+            let (width, height) = rgba.dimensions();
+            Some(Image::new_owned(rgba.into_raw(), width, height))
+        }
+        Err(err) => {
+            log::warn!("default tray icon decode failed: {err}");
+            None
+        }
+    }
+}
+
+pub(crate) fn init_tray(app: &AppHandle) -> Result<(), tauri::Error> {
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        .on_menu_event(|app, event| {
+            handle_menu_event(app, event.id().as_ref());
+        })
+        .on_tray_icon_event(|tray, event| {
+            #[cfg(target_os = "windows")]
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let _ = tray;
+                on_tray_click();
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = (tray, event);
+        });
+
+    if let Some(icon) = default_tray_icon() {
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.icon_templated(icon);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            builder = builder.icon(icon);
+        }
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
 
 pub(crate) fn set_recording(recording: bool) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if let Some(app) = crate::APP.get() {
+        let Some(tray) = app.tray_by_id(TRAY_ID) else {
+            return;
+        };
+        #[cfg(windows)]
         let bytes: &[u8] = if recording {
             include_bytes!("../icons/tray_recording.png")
         } else {
             include_bytes!("../icons/icon.png")
         };
-        match image::load_from_memory(bytes) {
-            Ok(image) => {
-                let image = image.into_rgba8();
-                let icon = tauri::Icon::Rgba {
-                    rgba: image.as_raw().clone(),
-                    width: image.width(),
-                    height: image.height(),
-                };
-                if let Err(err) = app.tray_handle().set_icon(icon) {
-                    log::warn!("record tray: {err}");
-                }
-            }
-            Err(err) => log::warn!("record tray image: {err}"),
-        }
-    }
-    #[cfg(target_os = "macos")]
-    if let Some(app) = crate::APP.get() {
+        #[cfg(target_os = "macos")]
         let bytes: &[u8] = if recording {
             include_bytes!("../icons_mac/tray_recording.png")
         } else {
             include_bytes!("../icons_mac/tray.ico")
         };
         match image::load_from_memory(bytes) {
-            Ok(image) => {
-                let image = image.into_rgba8();
-                let icon = tauri::Icon::Rgba {
-                    rgba: image.as_raw().clone(),
-                    width: image.width(),
-                    height: image.height(),
-                };
-                if let Err(err) = app.tray_handle().set_icon(icon) {
+            Ok(img) => {
+                let rgba = img.into_rgba8();
+                let (width, height) = rgba.dimensions();
+                let icon = Image::new_owned(rgba.into_raw(), width, height);
+                #[cfg(target_os = "macos")]
+                if let Err(err) = tray.set_icon_templated(Some(icon)) {
                     log::warn!("record tray: {err}");
                 }
-                if let Err(err) = app.tray_handle().set_icon_as_template(true) {
-                    log::warn!("record tray template: {err}");
+                #[cfg(not(target_os = "macos"))]
+                if let Err(err) = tray.set_icon(Some(icon)) {
+                    log::warn!("record tray: {err}");
                 }
             }
             Err(err) => log::warn!("record tray image: {err}"),
@@ -68,7 +111,10 @@ pub(crate) fn set_recording(recording: bool) {
 
 #[tauri::command]
 pub fn update_tray(app_handle: tauri::AppHandle, mut language: String, mut copy_mode: String) {
-    let tray_handle = app_handle.tray_handle();
+    let Some(tray_handle) = app_handle.tray_by_id(TRAY_ID) else {
+        log::warn!("update_tray called before tray icon was created");
+        return;
+    };
 
     if language.is_empty() {
         language = match get("app_language").and_then(|v| v.as_str().map(str::to_owned)) {
@@ -89,39 +135,6 @@ pub fn update_tray(app_handle: tauri::AppHandle, mut language: String, mut copy_
         };
     }
 
-    info!(
-        "Update tray with language: {}, copy mode: {}",
-        language, copy_mode
-    );
-    let mut menu = match language.as_str() {
-        "zh_cn" => tray_menu_zh_cn(),
-        "zh_tw" => tray_menu_zh_tw(),
-        _ => tray_menu_en(),
-    };
-    let recent = match language.as_str() {
-        "zh_cn" => "最近使用",
-        "zh_tw" => "最近使用",
-        _ => "Recent items",
-    };
-    let recent_entry = SystemTrayMenu::new().add_item(CustomMenuItem::new("recent", recent));
-    menu.items.splice(0..0, recent_entry.items);
-    #[cfg(target_os = "macos")]
-    let menu = menu.add_item(CustomMenuItem::new(
-        "macos_permissions",
-        if language.starts_with("zh") {
-            "权限检查与修复"
-        } else {
-            "Check and repair permissions"
-        },
-    ));
-    if let Err(err) = tray_handle.set_menu(menu) {
-        log::warn!("tray set_menu failed: {err}");
-    }
-    #[cfg(not(target_os = "linux"))]
-    if let Err(err) = tray_handle.set_tooltip(&format!("Snapshoot {}", app_handle.package_info().version)) {
-        log::warn!("tray set_tooltip failed: {err}");
-    }
-
     let enable_clipboard_monitor = match get("clipboard_monitor").and_then(|v| v.as_bool()) {
         Some(v) => v,
         None => {
@@ -130,50 +143,58 @@ pub fn update_tray(app_handle: tauri::AppHandle, mut language: String, mut copy_
         }
     };
 
-    if let Err(err) = tray_handle
-        .get_item("clipboard_monitor")
-        .set_selected(enable_clipboard_monitor)
-    {
-        log::warn!("tray set clipboard_monitor failed: {err}");
+    info!(
+        "Update tray with language: {}, copy mode: {}",
+        language, copy_mode
+    );
+    let labels = match language.as_str() {
+        "zh_cn" => labels_zh_cn(),
+        "zh_tw" => labels_zh_tw(),
+        _ => labels_en(),
+    };
+
+    match build_tray_menu(
+        &app_handle,
+        labels,
+        &language,
+        enable_clipboard_monitor,
+        &copy_mode,
+    ) {
+        Ok(menu) => {
+            if let Err(err) = tray_handle.set_menu(Some(menu)) {
+                log::warn!("tray set_menu failed: {err}");
+            }
+        }
+        Err(err) => log::warn!("build tray menu failed: {err}"),
     }
 
-    let selected_item = match copy_mode.as_str() {
-        "source" => Some("copy_source"),
-        "target" => Some("copy_target"),
-        "source_target" => Some("copy_source_target"),
-        "disable" => Some("copy_disable"),
-        _ => None,
-    };
-    if let Some(item_id) = selected_item {
-        if let Err(err) = tray_handle.get_item(item_id).set_selected(true) {
-            log::warn!("tray set {item_id} failed: {err}");
-        }
+    #[cfg(not(target_os = "linux"))]
+    if let Err(err) = tray_handle.set_tooltip(Some(&format!(
+        "Snapshoot {}",
+        app_handle.package_info().version
+    ))) {
+        log::warn!("tray set_tooltip failed: {err}");
     }
 }
 
-pub fn tray_event_handler(app: &AppHandle, event: SystemTrayEvent) {
-    match event {
-        #[cfg(target_os = "windows")]
-        SystemTrayEvent::LeftClick { .. } => on_tray_click(),
-        SystemTrayEvent::MenuItemClick { id, .. } => match id.as_str() {
-            "input_translate" => on_input_translate_click(),
-            "copy_source" => on_auto_copy_click(app, "source"),
-            "clipboard_monitor" => on_clipboard_monitor_click(app),
-            "copy_target" => on_auto_copy_click(app, "target"),
-            "copy_source_target" => on_auto_copy_click(app, "source_target"),
-            "copy_disable" => on_auto_copy_click(app, "disable"),
-            "ocr_recognize" => on_ocr_recognize_click(),
-            "ocr_translate" => on_ocr_translate_click(),
-            "config" => on_config_click(),
-            "recent" => crate::window::show_recent_window(),
-            #[cfg(target_os = "macos")]
-            "macos_permissions" => crate::macos_permissions::show_status(app.clone(), 0),
-            "check_update" => on_check_update_click(),
-            "view_log" => on_view_log_click(app),
-            "restart" => on_restart_click(app),
-            "quit" => on_quit_click(app),
-            _ => {}
-        },
+fn handle_menu_event(app: &AppHandle, id: &str) {
+    match id {
+        "input_translate" => on_input_translate_click(),
+        "copy_source" => on_auto_copy_click(app, "source"),
+        "clipboard_monitor" => on_clipboard_monitor_click(app),
+        "copy_target" => on_auto_copy_click(app, "target"),
+        "copy_source_target" => on_auto_copy_click(app, "source_target"),
+        "copy_disable" => on_auto_copy_click(app, "disable"),
+        "ocr_recognize" => on_ocr_recognize_click(),
+        "ocr_translate" => on_ocr_translate_click(),
+        "config" => on_config_click(),
+        "recent" => crate::window::show_recent_window(),
+        #[cfg(target_os = "macos")]
+        "macos_permissions" => crate::macos_permissions::show_status(app.clone(), 0),
+        "check_update" => on_check_update_click(),
+        "view_log" => on_view_log_click(app),
+        "restart" => on_restart_click(app),
+        "quit" => on_quit_click(app),
         _ => {}
     }
 }
@@ -196,9 +217,11 @@ fn on_tray_click() {
         _ => config_window(),
     }
 }
+
 fn on_input_translate_click() {
     input_translate();
 }
+
 fn on_clipboard_monitor_click(app: &AppHandle) {
     let enable_clipboard_monitor = match get("clipboard_monitor").and_then(|v| v.as_bool()) {
         Some(v) => v,
@@ -208,9 +231,7 @@ fn on_clipboard_monitor_click(app: &AppHandle) {
         }
     };
     let current = !enable_clipboard_monitor;
-    // Update Config File
     set("clipboard_monitor", current);
-    // Update State and Start Monitor
     let state = app.state::<ClipboardMonitorEnableWrapper>();
     state
         .0
@@ -218,28 +239,24 @@ fn on_clipboard_monitor_click(app: &AppHandle) {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .replace_range(.., &current.to_string());
     if current {
-        start_clipboard_monitor(app.app_handle());
+        start_clipboard_monitor(app.clone());
     }
-    // Update Tray Menu Status
-    if let Err(err) = app
-        .tray_handle()
-        .get_item("clipboard_monitor")
-        .set_selected(current)
-    {
-        log::warn!("tray update clipboard_monitor failed: {err}");
-    }
+    update_tray(app.clone(), "".to_string(), "".to_string());
 }
+
 fn on_auto_copy_click(app: &AppHandle, mode: &str) {
     info!("Set copy mode to: {}", mode);
     set("translate_auto_copy", mode);
-    if let Err(err) = app.emit_all("translate_auto_copy_changed", mode) {
+    if let Err(err) = app.emit("translate_auto_copy_changed", mode) {
         log::warn!("emit translate_auto_copy_changed failed: {err}");
     }
-    update_tray(app.app_handle(), "".to_string(), mode.to_string());
+    update_tray(app.clone(), "".to_string(), mode.to_string());
 }
+
 fn on_ocr_recognize_click() {
     ocr_recognize();
 }
+
 fn on_ocr_translate_click() {
     ocr_translate();
 }
@@ -251,9 +268,9 @@ fn on_config_click() {
 fn on_check_update_click() {
     updater_window();
 }
+
 fn on_view_log_click(app: &AppHandle) {
-    use tauri::api::path::app_log_dir;
-    let Some(log_path) = app_log_dir(&app.config()) else {
+    let Ok(log_path) = app.path().app_log_dir() else {
         log::warn!("app_log_dir unavailable");
         return;
     };
@@ -261,16 +278,18 @@ fn on_view_log_click(app: &AppHandle) {
         log::warn!("app_log_dir is not valid UTF-8");
         return;
     };
-    if let Err(err) = tauri::api::shell::open(&app.shell_scope(), log_path_str, None) {
+    if let Err(err) = app.opener().open_path(log_path_str, None::<&str>) {
         log::warn!("open log dir failed: {err}");
     }
 }
+
 fn on_restart_click(app: &AppHandle) {
     info!("============== Restart App ==============");
     app.restart();
 }
+
 fn on_quit_click(app: &AppHandle) {
-    if let Err(err) = app.global_shortcut_manager().unregister_all() {
+    if let Err(err) = app.global_shortcut().unregister_all() {
         log::warn!("unregister_all shortcuts failed on quit: {err}");
     }
     info!("============== Quit App ==============");
@@ -278,6 +297,7 @@ fn on_quit_click(app: &AppHandle) {
 }
 
 struct TrayLabels {
+    recent: &'static str,
     input_translate: &'static str,
     clipboard_monitor: &'static str,
     auto_copy: &'static str,
@@ -294,33 +314,112 @@ struct TrayLabels {
     quit: &'static str,
 }
 
-fn build_tray_menu(l: TrayLabels) -> tauri::SystemTrayMenu {
-    SystemTrayMenu::new()
-        .add_item(CustomMenuItem::new("input_translate", l.input_translate))
-        .add_item(CustomMenuItem::new("clipboard_monitor", l.clipboard_monitor))
-        .add_submenu(SystemTraySubmenu::new(
-            l.auto_copy,
-            SystemTrayMenu::new()
-                .add_item(CustomMenuItem::new("copy_source", l.copy_source))
-                .add_item(CustomMenuItem::new("copy_target", l.copy_target))
-                .add_item(CustomMenuItem::new("copy_source_target", l.copy_source_target))
-                .add_native_item(SystemTrayMenuItem::Separator)
-                .add_item(CustomMenuItem::new("copy_disable", l.copy_disable)),
-        ))
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(CustomMenuItem::new("ocr_recognize", l.ocr_recognize))
-        .add_item(CustomMenuItem::new("ocr_translate", l.ocr_translate))
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(CustomMenuItem::new("config", l.config))
-        .add_item(CustomMenuItem::new("check_update", l.check_update))
-        .add_item(CustomMenuItem::new("view_log", l.view_log))
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(CustomMenuItem::new("restart", l.restart))
-        .add_item(CustomMenuItem::new("quit", l.quit))
+fn build_tray_menu(
+    app: &AppHandle,
+    l: TrayLabels,
+    language: &str,
+    clipboard_monitor: bool,
+    copy_mode: &str,
+) -> tauri::Result<Menu<Wry>> {
+    let recent = MenuItem::with_id(app, "recent", l.recent, true, None::<&str>)?;
+    let input = MenuItem::with_id(app, "input_translate", l.input_translate, true, None::<&str>)?;
+    let clipboard = CheckMenuItem::with_id(
+        app,
+        "clipboard_monitor",
+        l.clipboard_monitor,
+        true,
+        clipboard_monitor,
+        None::<&str>,
+    )?;
+    let copy_source = CheckMenuItem::with_id(
+        app,
+        "copy_source",
+        l.copy_source,
+        true,
+        copy_mode == "source",
+        None::<&str>,
+    )?;
+    let copy_target = CheckMenuItem::with_id(
+        app,
+        "copy_target",
+        l.copy_target,
+        true,
+        copy_mode == "target",
+        None::<&str>,
+    )?;
+    let copy_source_target = CheckMenuItem::with_id(
+        app,
+        "copy_source_target",
+        l.copy_source_target,
+        true,
+        copy_mode == "source_target",
+        None::<&str>,
+    )?;
+    let copy_disable = CheckMenuItem::with_id(
+        app,
+        "copy_disable",
+        l.copy_disable,
+        true,
+        copy_mode == "disable",
+        None::<&str>,
+    )?;
+    let auto_copy = SubmenuBuilder::new(app, l.auto_copy)
+        .item(&copy_source)
+        .item(&copy_target)
+        .item(&copy_source_target)
+        .separator()
+        .item(&copy_disable)
+        .build()?;
+    let ocr_recognize =
+        MenuItem::with_id(app, "ocr_recognize", l.ocr_recognize, true, None::<&str>)?;
+    let ocr_translate =
+        MenuItem::with_id(app, "ocr_translate", l.ocr_translate, true, None::<&str>)?;
+    let config = MenuItem::with_id(app, "config", l.config, true, None::<&str>)?;
+    let check_update = MenuItem::with_id(app, "check_update", l.check_update, true, None::<&str>)?;
+    let view_log = MenuItem::with_id(app, "view_log", l.view_log, true, None::<&str>)?;
+    let restart = MenuItem::with_id(app, "restart", l.restart, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", l.quit, true, None::<&str>)?;
+
+    let mut builder = MenuBuilder::new(app)
+        .item(&recent)
+        .item(&input)
+        .item(&clipboard)
+        .item(&auto_copy)
+        .separator()
+        .item(&ocr_recognize)
+        .item(&ocr_translate)
+        .separator()
+        .item(&config)
+        .item(&check_update)
+        .item(&view_log)
+        .separator()
+        .item(&restart)
+        .item(&quit);
+
+    #[cfg(target_os = "macos")]
+    {
+        let macos_perm = MenuItem::with_id(
+            app,
+            "macos_permissions",
+            if language.starts_with("zh") {
+                "权限检查与修复"
+            } else {
+                "Check and repair permissions"
+            },
+            true,
+            None::<&str>,
+        )?;
+        builder = builder.item(&macos_perm);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = language;
+
+    builder.build()
 }
 
-fn tray_menu_en() -> tauri::SystemTrayMenu {
-    build_tray_menu(TrayLabels {
+fn labels_en() -> TrayLabels {
+    TrayLabels {
+        recent: "Recent items",
         input_translate: "Input Translate",
         clipboard_monitor: "Clipboard Monitor",
         auto_copy: "Auto Copy",
@@ -328,18 +427,19 @@ fn tray_menu_en() -> tauri::SystemTrayMenu {
         copy_target: "Target",
         copy_source_target: "Source+Target",
         copy_disable: "Disable",
-        ocr_recognize: "OCR Recognize",
-        ocr_translate: "OCR Translate",
+        ocr_recognize: "Text Recognition",
+        ocr_translate: "Screenshot Translate",
         config: "Config",
         check_update: "Check Update",
         view_log: "View Log",
         restart: "Restart",
         quit: "Quit",
-    })
+    }
 }
 
-fn tray_menu_zh_cn() -> tauri::SystemTrayMenu {
-    build_tray_menu(TrayLabels {
+fn labels_zh_cn() -> TrayLabels {
+    TrayLabels {
+        recent: "最近使用",
         input_translate: "输入翻译",
         clipboard_monitor: "监听剪切板",
         auto_copy: "自动复制",
@@ -354,24 +454,25 @@ fn tray_menu_zh_cn() -> tauri::SystemTrayMenu {
         view_log: "查看日志",
         restart: "重启应用",
         quit: "退出",
-    })
+    }
 }
 
-fn tray_menu_zh_tw() -> tauri::SystemTrayMenu {
-    build_tray_menu(TrayLabels {
+fn labels_zh_tw() -> TrayLabels {
+    TrayLabels {
+        recent: "最近使用",
         input_translate: "輸入翻譯",
-        clipboard_monitor: "偵聽剪貼簿",
+        clipboard_monitor: "監聽剪貼簿",
         auto_copy: "自動複製",
         copy_source: "原文",
         copy_target: "譯文",
         copy_source_target: "原文+譯文",
         copy_disable: "關閉",
-        ocr_recognize: "文字識別",
+        ocr_recognize: "文字辨識",
         ocr_translate: "截圖翻譯",
         config: "偏好設定",
         check_update: "檢查更新",
-        view_log: "查看日誌",
-        restart: "重啓程式",
-        quit: "退出",
-    })
+        view_log: "檢視日誌",
+        restart: "重新啟動",
+        quit: "離開",
+    }
 }

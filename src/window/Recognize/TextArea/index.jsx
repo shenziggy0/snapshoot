@@ -12,8 +12,8 @@ import {
     DropdownMenu,
     DropdownTrigger,
 } from '@nextui-org/react';
-import { sendNotification } from '@tauri-apps/api/notification';
-import { writeText } from '@tauri-apps/api/clipboard';
+import { sendNotification } from '@tauri-apps/plugin-notification';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';

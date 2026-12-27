@@ -1,6 +1,6 @@
 import { Copy, Minus, Square, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from '../../utils/tauriWindow';
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@nextui-org/react';
 

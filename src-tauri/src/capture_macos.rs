@@ -196,7 +196,7 @@ fn display_pixel_size(id: u32) -> (u32, u32) {
     }
 }
 
-pub fn exclude_from_capture(window: &tauri::Window) {
+pub fn exclude_from_capture(window: &tauri::WebviewWindow) {
     let Some(ns_window) = ns_window(window) else {
         return;
     };
@@ -208,7 +208,7 @@ pub fn exclude_from_capture(window: &tauri::Window) {
 
 /// Keep the first composition invisible until the WebView has painted the
 /// frozen frame. The frontend calls this only on the main thread.
-pub fn set_window_alpha(window: &tauri::Window, alpha: f64) {
+pub fn set_window_alpha(window: &tauri::WebviewWindow, alpha: f64) {
     let Some(ns_window) = ns_window(window) else {
         return;
     };
@@ -219,7 +219,7 @@ pub fn set_window_alpha(window: &tauri::Window, alpha: f64) {
 
 /// Borderless window covering the whole monitor, above the menu bar and Dock,
 /// on every Space including other apps' fullscreen spaces.
-pub fn cover_monitor(window: &tauri::Window, display_id: Option<u32>) -> bool {
+pub fn cover_monitor(window: &tauri::WebviewWindow, display_id: Option<u32>) -> bool {
     let Some(ns_window) = ns_window(window) else {
         return false;
     };
@@ -293,7 +293,7 @@ pub fn cover_monitor(window: &tauri::Window, display_id: Option<u32>) -> bool {
 /// the system menu bar, so a selection can never start inside the menu bar and
 /// a full-screen drag always begins 34 points too low. Re-assert the
 /// screen-saver level on every reveal instead.
-pub fn raise_above_menu_bar(window: &tauri::Window) {
+pub fn raise_above_menu_bar(window: &tauri::WebviewWindow) {
     let Some(ns_window) = ns_window(window) else {
         return;
     };
@@ -308,7 +308,7 @@ pub fn raise_above_menu_bar(window: &tauri::Window) {
     }
 }
 
-pub fn order_out(window: &tauri::Window) {
+pub fn order_out(window: &tauri::WebviewWindow) {
     exclude_from_capture(window);
     let Some(ns_window) = ns_window(window) else {
         return;
@@ -327,7 +327,7 @@ pub fn clear_scroll_overlay_window() {
     SCROLL_OVERLAY_WINDOW.store(0, Ordering::SeqCst);
 }
 
-pub fn prepare_scroll_capture(window: &tauri::Window) -> Result<(), String> {
+pub fn prepare_scroll_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
     exclude_from_capture(window);
     // Stay visible, but leave the hit test to the window underneath so a
     // trackpad gesture scrolls that window directly. Re-injecting the gesture
@@ -363,7 +363,7 @@ fn now_ms() -> u64 {
 /// Posting at the HID tap while our window is still hit-testable feeds the
 /// event back into the page and multiplies the delta.
 pub fn forward_scroll(
-    _window: &tauri::Window,
+    _window: &tauri::WebviewWindow,
     delta_y: i32,
     _center_x: f64,
     _center_y: f64,
@@ -634,7 +634,7 @@ fn cgimage_to_rgba(image: &CGImage) -> Result<RgbaImage, String> {
     RgbaImage::from_raw(width, height, rgba).ok_or_else(|| "rgba buffer".to_string())
 }
 
-fn ns_window(window: &tauri::Window) -> Option<*mut Object> {
+fn ns_window(window: &tauri::WebviewWindow) -> Option<*mut Object> {
     window.ns_window().ok().map(|raw| raw as *mut Object)
 }
 

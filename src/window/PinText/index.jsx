@@ -1,8 +1,8 @@
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from '../../utils/tauriWindow';
 import toast from 'react-hot-toast';
 import { DockTab, PinnedText } from '../Pin/PinSurfaces';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useEffect, useState } from 'react';
 
 import { useCardDock } from '../Pin/useCardDock';

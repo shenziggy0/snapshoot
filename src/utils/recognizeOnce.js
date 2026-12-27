@@ -1,6 +1,6 @@
-import { BaseDirectory, exists, readDir, readTextFile } from '@tauri-apps/api/fs';
+import { BaseDirectory, exists, readDir, readTextFile } from './tauriFs';
 import { appConfigDir, join } from '@tauri-apps/api/path';
-import { convertFileSrc } from '@tauri-apps/api/tauri';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import * as builtinServices from '../services/recognize';
 import { recognizeLayout } from '../services/recognize/system';
 import { osType } from './env';

@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { Button, Tab, Tabs } from '@nextui-org/react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Images, Video } from 'lucide-react';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import Toaster from '../../../../components/Toaster';
@@ -17,7 +17,7 @@ import {
 import { useCaptureDrag } from '../../../Screenshot/useCaptureDrag';
 import History from '../History';
 import { useHistoryList } from './useHistoryList';
-import { confirm } from '@tauri-apps/api/dialog';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import CaptureDetails from './CaptureDetails';
 import { filterCaptures, selectCapture, selectedCaptures } from './selection';
 import { previewComposition } from '../../../../utils/captureComposition';
@@ -88,7 +88,7 @@ function Screenshots({ reportError }) {
         try {
             const checkExisting = repair && !error;
             const warning = checkExisting ? 'review.verifyWarning' : repair ? 'review.repairWarning' : 'review.cleanWarning';
-            if (!(await confirm(t(warning), { type: 'warning' }))) return;
+            if (!(await confirm(t(warning), { kind: 'warning' }))) return;
             const count = await invoke('capture_history_maintain', { repair });
             const message = checkExisting ? 'review.verified' : repair ? 'review.repaired' : 'review.cleaned';
             toast.success(t(message, { count }), { style: toastStyle });
@@ -104,7 +104,7 @@ function Screenshots({ reportError }) {
             if (!current) return;
             if (action === 'share') return setSharing(current);
             if (action === 'delete') {
-                if (await confirm(t('review.removeImage'), { type: 'warning' })) {
+                if (await confirm(t('review.removeImage'), { kind: 'warning' })) {
                     await invoke('capture_history_delete', { id: current.id });
                     setIds([]);
                 }
@@ -121,7 +121,7 @@ function Screenshots({ reportError }) {
     };
     const expired = items.filter((item) => !item.favorite && item.createdAt < Date.now() - 30 * 86400000);
     const expire = async () => {
-        if (!(await confirm(t('review.ageWarning', { count: expired.length }), { type: 'warning' }))) return;
+        if (!(await confirm(t('review.ageWarning', { count: expired.length }), { kind: 'warning' }))) return;
         try {
             await invoke('capture_history_expire', { ids: expired.map((i) => i.id) });
             setIds([]);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api';
-import { appWindow, LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
+import { invoke } from '@tauri-apps/api/core';
+import { appWindow, LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from '../../utils/tauriWindow';
 import { osType } from '../../utils/env';
 import { dockTarget, fitCard } from './dockGeometry';
 

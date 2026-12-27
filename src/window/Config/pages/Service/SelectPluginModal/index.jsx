@@ -4,8 +4,8 @@ import { openHttpUrl } from '../../../../../utils/open_http';
 import toast from 'react-hot-toast';
 import Toaster from '../../../../../components/Toaster';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/dialog';
-import { invoke } from '@tauri-apps/api';
+import { open } from '@tauri-apps/plugin-dialog';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useState } from 'react';
 
 import { createServiceInstanceKey } from '../../../../../utils/service_instance';

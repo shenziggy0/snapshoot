@@ -26,7 +26,7 @@ pub fn diag_log(tag: &str, message: &str) {
 pub fn app_cache_dir() -> PathBuf {
     let app = APP.get().expect("APP initialized before app_cache_dir");
     let mut path = dirs::cache_dir().expect("Get Cache Dir Failed");
-    path.push(&app.config().tauri.bundle.identifier);
+    path.push(&app.config().identifier);
     if !path.exists() {
         std::fs::create_dir_all(&path).expect("Create Cache Dir Failed");
     }

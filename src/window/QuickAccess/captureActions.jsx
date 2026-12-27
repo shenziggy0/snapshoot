@@ -1,8 +1,8 @@
 import { Copy, Download, Pencil, Pin, ScanText, Upload } from 'lucide-react';
-import { convertFileSrc } from '@tauri-apps/api/tauri';
-import { save } from '@tauri-apps/api/dialog';
-import { writeText } from '@tauri-apps/api/clipboard';
-import { invoke } from '@tauri-apps/api';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { save } from '@tauri-apps/plugin-dialog';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';

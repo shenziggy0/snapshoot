@@ -2,7 +2,8 @@ use reqwest::{redirect::Policy, Url};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::time::Duration;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+use tauri_plugin_store::StoreExt;
 
 const INVALID_CONFIG: &str = "translate.stream_config_invalid";
 const INVALID_STREAM: &str = "translate.stream_response_invalid";
@@ -32,35 +33,32 @@ fn request_error(error: reqwest::Error) -> String {
     .into()
 }
 
-fn configured_instance(window: &tauri::Window, key: &str) -> Result<Value, String> {
-    // 与前端使用同一个 Store，在一次加锁期间核对服务列表和实例配置。
+fn configured_instance(window: &tauri::WebviewWindow, key: &str) -> Result<Value, String> {
+    // 与前端使用同一个 Store，核对服务列表和实例配置。
     let app = window.app_handle();
     let path = app
-        .path_resolver()
+        .path()
         .app_config_dir()
-        .ok_or(INVALID_CONFIG)?
+        .map_err(|_| INVALID_CONFIG)?
         .join("config.json");
-    tauri_plugin_store::with_store(app.clone(), app.state(), path, |store| {
-        let enabled = store
-            .get("translate_service_list")
-            .and_then(Value::as_array)
-            .is_some_and(|list| list.iter().any(|instance| instance.as_str() == Some(key)));
-        Ok(store
-            .get(key)
-            .filter(|config| {
-                enabled
-                    && config["enable"].as_bool() != Some(false)
-                    && config["stream"].as_bool() == Some(true)
-            })
-            .cloned())
-    })
-    .map_err(|_| INVALID_CONFIG)?
-    .ok_or_else(|| INVALID_CONFIG.into())
+    let store = app.store(path).map_err(|_| INVALID_CONFIG)?;
+    let enabled = store
+        .get("translate_service_list")
+        .and_then(|v| v.as_array().cloned())
+        .is_some_and(|list| list.iter().any(|instance| instance.as_str() == Some(key)));
+    store
+        .get(key)
+        .filter(|config| {
+            enabled
+                && config["enable"].as_bool() != Some(false)
+                && config["stream"].as_bool() == Some(true)
+        })
+        .ok_or_else(|| INVALID_CONFIG.into())
 }
 
 #[tauri::command]
 pub async fn translate_stream(
-    window: tauri::Window,
+    window: tauri::WebviewWindow,
     request_id: String,
     instance_key: String,
     mut body: Map<String, Value>,

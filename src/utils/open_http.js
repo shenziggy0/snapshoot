@@ -1,4 +1,4 @@
-import { open } from '@tauri-apps/api/shell';
+import { open } from './tauriOpener';
 import { isHttpUrl } from './plugin_guard';
 
 export async function openHttpUrl(url) {

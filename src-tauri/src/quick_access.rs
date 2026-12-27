@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
-use tauri::{Manager, PhysicalPosition, Window, WindowBuilder};
+use tauri::{Emitter, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder};
 
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod drag_cache;
@@ -443,7 +443,7 @@ pub fn capture_history_maintain(repair: bool) -> Result<usize, String> {
 
 fn emit_history_changed() {
     if let Some(app) = APP.get() {
-        let _ = app.emit_all("capture-history-changed", ());
+        let _ = app.emit("capture-history-changed", ());
     }
 }
 
@@ -634,7 +634,7 @@ fn store_image(
 
 fn screenshot_hidden() -> bool {
     APP.get()
-        .and_then(|app| app.get_window("screenshot"))
+        .and_then(|app| app.get_webview_window("screenshot"))
         .and_then(|window| window.is_visible().ok())
         .map(|visible| !visible)
         .unwrap_or(true)
@@ -677,7 +677,7 @@ pub fn recapture_region(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn capture_history_drag(window: Window, id: String) -> Result<(), String> {
+pub fn capture_history_drag(window: WebviewWindow, id: String) -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = (window, id);
@@ -710,7 +710,7 @@ fn stage_drag_file_in(base: &Path, item: &CaptureHistoryItem) -> io::Result<Path
 }
 
 #[cfg(target_os = "macos")]
-fn start_file_drag(window: &Window, path: &Path) -> bool {
+fn start_file_drag(window: &WebviewWindow, path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     extern "C" {
         fn snapshoot_drag_file(window: *mut std::ffi::c_void, path: *const std::ffi::c_char)
@@ -726,7 +726,7 @@ fn start_file_drag(window: &Window, path: &Path) -> bool {
 }
 
 #[cfg(windows)]
-fn start_file_drag(_window: &Window, path: &Path) -> bool {
+fn start_file_drag(_window: &WebviewWindow, path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     extern "C" {
         fn snapshoot_drag_file(path: *const u16) -> i32;
@@ -902,12 +902,12 @@ pub fn capture_history_clear() -> Result<(), String> {
 
 #[tauri::command]
 pub fn hide_quick_access_window() {
-    if let Some(window) = APP.get().and_then(|app| app.get_window("quick_access")) {
+    if let Some(window) = APP.get().and_then(|app| app.get_webview_window("quick_access")) {
         let _ = window.hide();
     }
 }
 
-fn position_quick_access(window: &Window) {
+fn position_quick_access(window: &WebviewWindow) {
     let monitor = crate::window::monitor_at_mouse();
     let scale = monitor.scale_factor().max(1.0);
     let position = monitor.position();
@@ -922,8 +922,8 @@ fn position_quick_access(window: &Window) {
     let _ = window.set_position(PhysicalPosition::new(x.max(position.x), y.max(position.y)));
 }
 
-fn build_quick_access_window() -> Result<Window, String> {
-    let builder: WindowBuilder<'static, tauri::Wry> =
+fn build_quick_access_window() -> Result<WebviewWindow, String> {
+    let builder: WebviewWindowBuilder<'static, tauri::Wry, tauri::AppHandle> =
         crate::window::new_overlay_builder("quick_access", "Snapshoot")
             .visible(false)
             .focused(false)
@@ -933,8 +933,8 @@ fn build_quick_access_window() -> Result<Window, String> {
     Ok(window)
 }
 
-fn window_for_quick_access() -> Result<Window, String> {
-    if let Some(window) = APP.get().and_then(|app| app.get_window("quick_access")) {
+fn window_for_quick_access() -> Result<WebviewWindow, String> {
+    if let Some(window) = APP.get().and_then(|app| app.get_webview_window("quick_access")) {
         return Ok(window);
     }
     build_quick_access_window()
@@ -974,7 +974,7 @@ pub fn show_quick_access() -> Result<(), String> {
 
 pub(crate) fn hide_for_capture() {
     QUICK_PENDING.store(false, Ordering::SeqCst);
-    if let Some(window) = APP.get().and_then(|app| app.get_window("quick_access")) {
+    if let Some(window) = APP.get().and_then(|app| app.get_webview_window("quick_access")) {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
         }
@@ -984,7 +984,7 @@ pub(crate) fn hide_for_capture() {
 pub(crate) fn prewarm_quick_access() {
     if APP
         .get()
-        .and_then(|app| app.get_window("quick_access"))
+        .and_then(|app| app.get_webview_window("quick_access"))
         .is_some()
     {
         return;

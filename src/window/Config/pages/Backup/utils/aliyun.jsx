@@ -1,5 +1,5 @@
-import { invoke } from '@tauri-apps/api';
-import { Body, fetch } from '@tauri-apps/api/http';
+import { invoke } from '@tauri-apps/api/core';
+import { Body, fetch } from '../../../../../utils/tauriHttp';
 
 export async function backup(token, name, options) {
     const drive_id = await driveId(token);

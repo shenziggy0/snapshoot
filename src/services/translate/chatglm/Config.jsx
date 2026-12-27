@@ -8,7 +8,7 @@ import toast from 'react-hot-toast';
 import Toaster from '../../../components/Toaster';
 import { useTranslation } from 'react-i18next';
 import { Dropdown } from '@nextui-org/react';
-import { open } from '@tauri-apps/api/shell';
+import { open } from '../../../utils/tauriOpener';
 import React, { useState } from 'react';
 
 import { useConfig } from '../../../hooks/useConfig';

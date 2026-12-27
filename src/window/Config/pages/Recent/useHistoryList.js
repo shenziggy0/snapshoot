@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { appWindow } from '@tauri-apps/api/window';
-import { invoke } from '@tauri-apps/api';
+import { appWindow } from '../../../../utils/tauriWindow';
+import { invoke } from '@tauri-apps/api/core';
 import { captureErrorKey } from '../../../QuickAccess/captureActions';
 
 export function useHistoryList(source, event) {

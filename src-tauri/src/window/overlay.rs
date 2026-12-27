@@ -2,7 +2,8 @@ use crate::APP;
 use log::{info, warn};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use tauri::{ClipboardManager, Manager, Window, WindowBuilder};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 #[cfg(not(target_os = "macos"))]
 use super::monitor_at_mouse;
@@ -11,7 +12,7 @@ use super::monitor_at_mouse;
 /// `cover_monitor` sets. `set_always_on_top(true)` would demote it to
 /// `NSFloatingWindowLevel` (3) on macOS — below both of them — so the top strip
 /// would stay interactive as the system menu bar and could never be selected.
-fn keep_overlay_above_system_ui(window: &Window) {
+fn keep_overlay_above_system_ui(window: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     crate::capture_macos::raise_above_menu_bar(window);
     #[cfg(not(target_os = "macos"))]
@@ -19,7 +20,7 @@ fn keep_overlay_above_system_ui(window: &Window) {
 }
 
 fn place_screenshot_window(
-    window: &Window,
+    window: &WebviewWindow,
     target: Option<&crate::screenshot::CaptureTarget>,
 ) -> bool {
     #[cfg(target_os = "macos")]
@@ -51,7 +52,7 @@ fn place_screenshot_window(
 }
 
 #[cfg(windows)]
-fn cover_monitor_win(window: &Window, target: Option<&crate::screenshot::CaptureTarget>) -> bool {
+fn cover_monitor_win(window: &WebviewWindow, target: Option<&crate::screenshot::CaptureTarget>) -> bool {
     let generation = OVERLAY_PLACEMENT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let Ok(hwnd) = window.hwnd() else {
         return false;
@@ -318,14 +319,14 @@ fn begin_overlay_request() -> Option<u64> {
     request_id
 }
 
-fn build_screenshot_window() -> Result<Window, tauri::Error> {
+fn build_screenshot_window() -> Result<WebviewWindow, tauri::Error> {
     let app_handle = APP
         .get()
-        .ok_or_else(|| tauri::Error::InvalidWindowUrl("application not ready"))?;
-    let builder = WindowBuilder::new(
+        .ok_or_else(|| tauri::Error::InvalidWebviewUrl("application not ready"))?;
+    let builder = WebviewWindowBuilder::new(
         app_handle,
         "screenshot",
-        tauri::WindowUrl::App("index.html".into()),
+        WebviewUrl::App("index.html".into()),
     )
     .title("Snapshoot")
     .visible(false)
@@ -334,7 +335,8 @@ fn build_screenshot_window() -> Result<Window, tauri::Error> {
     .skip_taskbar(true)
     .always_on_top(true)
     .decorations(false)
-    .transparent(true);
+    .transparent(true)
+    .shadow(false);
 
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -360,7 +362,7 @@ pub(crate) fn prewarm_screenshot_window() {
     let Some(app) = APP.get() else {
         return;
     };
-    if app.get_window("screenshot").is_some() {
+    if app.get_webview_window("screenshot").is_some() {
         return;
     }
     match build_screenshot_window() {
@@ -377,13 +379,13 @@ pub(crate) fn prewarm_screenshot_window() {
 /// shows a transparent window, waits for the canvas frame, then asks Rust to
 /// make that same window visible. A slow watchdog exists only for a broken
 /// page, never as a second normal display path.
-fn screenshot_window_for_request(request_id: u64) -> Option<Window> {
+fn screenshot_window_for_request(request_id: u64) -> Option<WebviewWindow> {
     if !overlay_gate().mark_ready(request_id) {
         return None;
     }
 
     let app_handle = APP.get()?;
-    if let Some(window) = app_handle.get_window("screenshot") {
+    if let Some(window) = app_handle.get_webview_window("screenshot") {
         if !place_screenshot_window(&window, crate::screenshot::record_capture_target().as_ref()) {
             overlay_gate().abort(request_id);
             crate::screenshot::report_capture_failure("quick_access.recapture_unavailable");
@@ -416,7 +418,7 @@ fn screenshot_window_for_request(request_id: u64) -> Option<Window> {
     Some(window)
 }
 
-fn arm_overlay_reveal_watchdog(request_id: u64, window: Window) {
+fn arm_overlay_reveal_watchdog(request_id: u64, window: WebviewWindow) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(2500));
         if !overlay_gate().fallback(request_id) {
@@ -455,7 +457,10 @@ pub fn prepare_overlay_display(request_id: u64) -> bool {
     if !ready {
         return false;
     }
-    let Some(window) = APP.get().and_then(|app| app.get_window("screenshot")) else {
+    let Some(window) = APP
+        .get()
+        .and_then(|app| app.get_webview_window("screenshot"))
+    else {
         return false;
     };
     #[cfg(target_os = "macos")]
@@ -473,7 +478,10 @@ pub fn reveal_overlay(request_id: u64, image_loaded: bool) -> bool {
         .elapsed_ms(request_id)
         .map(|value| format!("{value}ms"))
         .unwrap_or_else(|| "unknown".to_string());
-    let Some(window) = APP.get().and_then(|app| app.get_window("screenshot")) else {
+    let Some(window) = APP
+        .get()
+        .and_then(|app| app.get_webview_window("screenshot"))
+    else {
         overlay_gate().abort(request_id);
         return false;
     };
@@ -499,7 +507,10 @@ pub fn hide_screenshot_window() {
     OVERLAY_WATCHDOG_USED.store(false, Ordering::SeqCst);
     crate::long_screenshot::abandon_active();
     crate::screen_record::abandon_active();
-    if let Some(window) = APP.get().and_then(|app| app.get_window("screenshot")) {
+    if let Some(window) = APP
+        .get()
+        .and_then(|app| app.get_webview_window("screenshot"))
+    {
         let _ = window.hide();
     }
     crate::quick_access::show_pending();
@@ -530,7 +541,7 @@ pub fn copy_quick_ocr(generation: u64, text: String) -> Result<bool, String> {
     }
     APP.get()
         .ok_or_else(|| "application is not initialized".to_string())?
-        .clipboard_manager()
+        .clipboard()
         .write_text(text)
         .map_err(|err| err.to_string())?;
     Ok(true)
@@ -559,13 +570,15 @@ pub fn show_quick_ocr_feedback(
         if characters.next().is_some() {
             label.push('…');
         }
-        let tray = app_handle.tray_handle();
-        tray.set_title(&label).map_err(|err| {
+        let Some(tray) = app_handle.tray_by_id(crate::tray::TRAY_ID) else {
+            return Err("tray icon is not initialized".into());
+        };
+        tray.set_title(Some(&label)).map_err(|err| {
             warn!("show quick OCR menu-bar status: {err}");
             err.to_string()
         })?;
         *active = generation;
-        let tip = tray.set_tooltip(&message);
+        let tip = tray.set_tooltip(Some(&message));
         drop(active);
         drop(gate);
 
@@ -576,12 +589,14 @@ pub fn show_quick_ocr_feedback(
                 return;
             }
             *active = 0;
-            if let Err(err) = tray.set_title("") {
-                warn!("clear quick OCR menu-bar status: {err}");
-            }
-            let normal_tip = format!("Snapshoot {}", app_handle.package_info().version);
-            if let Err(err) = tray.set_tooltip(&normal_tip) {
-                warn!("restore quick OCR menu-bar tooltip: {err}");
+            if let Some(tray) = app_handle.tray_by_id(crate::tray::TRAY_ID) {
+                if let Err(err) = tray.set_title(Some("")) {
+                    warn!("clear quick OCR menu-bar status: {err}");
+                }
+                let normal_tip = format!("Snapshoot {}", app_handle.package_info().version);
+                if let Err(err) = tray.set_tooltip(Some(&normal_tip)) {
+                    warn!("restore quick OCR menu-bar tooltip: {err}");
+                }
             }
         });
         tip.map_err(|err| {
@@ -596,7 +611,7 @@ pub fn show_quick_ocr_feedback(
     }
 }
 
-pub(crate) fn open_edit_overlay(path: &std::path::Path, source: String) -> Option<Window> {
+pub(crate) fn open_edit_overlay(path: &std::path::Path, source: String) -> Option<WebviewWindow> {
     if crate::long_screenshot::is_active() {
         return None;
     }
@@ -608,7 +623,7 @@ pub(crate) fn open_edit_overlay(path: &std::path::Path, source: String) -> Optio
 
 /// Used by the smoke test; the screenshot hotkey path below allocates its
 /// request before the background capture.
-pub(crate) fn screenshot_window() -> Option<Window> {
+pub(crate) fn screenshot_window() -> Option<WebviewWindow> {
     let request_id = begin_overlay_request()?;
     screenshot_window_for_request(request_id)
 }
@@ -705,7 +720,7 @@ pub(crate) fn dismiss_screenshot_window() -> bool {
     let Some(app) = APP.get() else {
         return false;
     };
-    let Some(window) = app.get_window("screenshot") else {
+    let Some(window) = app.get_webview_window("screenshot") else {
         return false;
     };
     let visible = window.is_visible().unwrap_or(false);

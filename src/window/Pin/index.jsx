@@ -1,10 +1,10 @@
 import { Copy, Download, Languages, Minus, Pencil, Plus, RotateCcw, ScanText, X } from 'lucide-react';
-import { appWindow, PhysicalPosition, PhysicalSize } from '@tauri-apps/api/window';
-import { save } from '@tauri-apps/api/dialog';
+import { appWindow, PhysicalPosition, PhysicalSize } from '../../utils/tauriWindow';
+import { save } from '@tauri-apps/plugin-dialog';
 import toast from 'react-hot-toast';
 import Toaster from '../../components/Toaster';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { recognizeOnce } from '../../utils/recognizeOnce';

@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useRoutes } from 'react-router-dom';
 import React, { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from '../../utils/tauriWindow';
 import { useTranslation } from 'react-i18next';
 import WindowControl from '../../components/WindowControl';
 import SideBar, { CompactNavigation } from './components/SideBar';

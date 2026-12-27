@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/api/http';
+import { fetch } from '../../../utils/tauriHttp';
 import { nanoid } from 'nanoid';
 import md5 from '../../../utils/md5';
 

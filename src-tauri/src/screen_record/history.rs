@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+use tauri_plugin_opener::OpenerExt;
 
 const LIMIT: usize = 60;
 const WRITE_FAILED: &str = "record_history.write_failed";
@@ -38,7 +39,7 @@ pub struct RecordingStatus {
 fn index_path() -> Result<PathBuf, String> {
     crate::APP
         .get()
-        .and_then(|app| app.path_resolver().app_data_dir())
+        .and_then(|app| app.path().app_data_dir().ok())
         .map(|directory| directory.join("record_history.json"))
         .ok_or_else(|| WRITE_FAILED.into())
 }
@@ -169,7 +170,7 @@ pub fn recording_rename(
     result.path = path.clone();
     result.clipboard_copied = false;
     if let Some(app) = crate::APP.get() {
-        let _ = app.emit_all("record-history-changed", ());
+        let _ = app.emit("record-history-changed", ());
     }
     Ok(path)
 }
@@ -233,7 +234,7 @@ pub fn record_history_action(
             crate::image_io::clipboard_on_main(move || platform::copy_file(Path::new(&record.path)))
         }
         "reveal" => platform::reveal(path),
-        "open" => tauri::api::shell::open(&app.shell_scope(), record.path, None).map_err(|error| {
+        "open" => app.opener().open_path(&record.path, None::<&str>).map_err(|error| {
             log::warn!("open recording: {error}");
             "record_history.open_failed".into()
         }),

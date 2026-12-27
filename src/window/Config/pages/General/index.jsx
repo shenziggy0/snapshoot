@@ -9,12 +9,13 @@ import { DropdownItem } from '@nextui-org/react';
 import { useTranslation } from 'react-i18next';
 import { CardBody } from '@nextui-org/react';
 import { Dropdown } from '@nextui-org/react';
-import { info } from 'tauri-plugin-log-api';
+import { info } from '@tauri-apps/plugin-log';
 import { Button } from '@nextui-org/react';
 import { Switch } from '@nextui-org/react';
 import { Input } from '@nextui-org/react';
 import { Card } from '@nextui-org/react';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
+import { disable as disableAutoStart, enable as enableAutoStart, isEnabled as isAutoStartEnabled } from '@tauri-apps/plugin-autostart';
 import { store, saveAppTheme } from '../../../../utils/store';
 
 import { useConfig } from '../../../../hooks/useConfig';
@@ -87,7 +88,7 @@ export default function General() {
     );
 
     useEffect(() => {
-        invoke('plugin:autostart|is_enabled').then((v) => {
+        isAutoStartEnabled().then((v) => {
             setAutoStart(v);
         });
         invoke('font_list').then((v) => {
@@ -126,11 +127,11 @@ export default function General() {
                             onValueChange={(v) => {
                                 setAutoStart(v);
                                 if (v) {
-                                    invoke('plugin:autostart|enable').then(() => {
+                                    enableAutoStart().then(() => {
                                         info('Auto start enabled');
                                     });
                                 } else {
-                                    invoke('plugin:autostart|disable').then(() => {
+                                    disableAutoStart().then(() => {
                                         info('Auto start disabled');
                                     });
                                 }

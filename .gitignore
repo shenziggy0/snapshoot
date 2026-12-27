@@ -38,3 +38,6 @@ ik.md
 
 # 本地调研资料
 research_notes/
+
+# Tauri v2 自动生成的 schema
+src-tauri/gen/

@@ -5,7 +5,8 @@ use crate::screen_record::screen_record_hotkey;
 use crate::window::{input_translate, ocr_recognize, ocr_translate, quick_ocr, selection_translate};
 use crate::APP;
 use log::{info, warn};
-use tauri::{AppHandle, GlobalShortcutManager};
+use tauri::AppHandle;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 fn default_hotkey(name: &str) -> &'static str {
     match name {
@@ -59,7 +60,7 @@ fn register<F>(
     overwrite: bool,
 ) -> Result<(), String>
 where
-    F: Fn() + Send + 'static,
+    F: Fn() + Send + Sync + 'static,
 {
     let hotkey = if overwrite {
         // The settings page sends the desired shortcut, including an empty
@@ -68,7 +69,7 @@ where
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_default();
         if !previous.is_empty() {
-            let _ = app_handle.global_shortcut_manager().unregister(&previous);
+            let _ = app_handle.global_shortcut().unregister(previous.as_str());
         }
         set(name, key);
         key.to_string()
@@ -78,9 +79,12 @@ where
 
     if !hotkey.is_empty() {
         match app_handle
-            .global_shortcut_manager()
-            .register(hotkey.as_str(), handler)
-        {
+            .global_shortcut()
+            .on_shortcut(hotkey.as_str(), move |_app, _shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    handler();
+                }
+            }) {
             Ok(()) => {
                 info!("Registered global shortcut: {} for {}", hotkey, name);
             }
@@ -96,24 +100,29 @@ where
 fn update_quick_ocr_shortcut(app_handle: &AppHandle, key: &str) -> Result<(), String> {
     let name = "hotkey_quick_ocr";
     let previous = read_hotkey(name, "");
-    let mut shortcuts = app_handle.global_shortcut_manager();
-    let remove_previous = !previous.is_empty()
-        && previous != key
-        && shortcuts.is_registered(&previous).unwrap_or(false);
+    let shortcuts = app_handle.global_shortcut();
+    let remove_previous =
+        !previous.is_empty() && previous != key && shortcuts.is_registered(previous.as_str());
 
     if !key.is_empty() {
-        if shortcuts.is_registered(key).map_err(|err| err.to_string())? {
+        if shortcuts.is_registered(key) {
             return if key == previous {
                 Ok(())
             } else {
                 Err("config.hotkey.is_register".into())
             };
         }
-        shortcuts.register(key, quick_ocr).map_err(|err| err.to_string())?;
+        shortcuts
+            .on_shortcut(key, move |_app, _shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    quick_ocr();
+                }
+            })
+            .map_err(|err| err.to_string())?;
     }
 
     if remove_previous {
-        if let Err(err) = shortcuts.unregister(&previous) {
+        if let Err(err) = shortcuts.unregister(previous.as_str()) {
             if !key.is_empty() {
                 let _ = shortcuts.unregister(key);
             }

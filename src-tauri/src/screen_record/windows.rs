@@ -978,7 +978,7 @@ pub fn copy_file(path: &Path) -> Result<(), String> {
         .get()
         .and_then(|app| {
             use tauri::Manager;
-            app.get_window("daemon").and_then(|w| w.hwnd().ok())
+            app.get_webview_window("daemon").and_then(|w| w.hwnd().ok())
         })
         .map(|h| windows::Win32::Foundation::HWND(h.0 as *mut _))
         .unwrap_or_default();

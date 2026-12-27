@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardBody, Select, SelectItem, Switch, Button, Input } from '@nextui-org/react';
 import { Video } from 'lucide-react';
-import { invoke } from '@tauri-apps/api';
-import { open } from '@tauri-apps/api/dialog';
+import { invoke } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { flushRecordingSettings, useRecordingSetting } from './preferences';
 import { osType } from '../../../../utils/env';

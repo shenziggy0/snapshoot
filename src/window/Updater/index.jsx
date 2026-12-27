@@ -1,8 +1,8 @@
 import { Button, Skeleton } from '@nextui-org/react';
 import React, { useEffect, useState } from 'react';
-import { appWindow } from '@tauri-apps/api/window';
-import { invoke } from '@tauri-apps/api/tauri';
-import { open } from '@tauri-apps/api/shell';
+import { appWindow } from '../../utils/tauriWindow';
+import { invoke } from '@tauri-apps/api/core';
+import { open } from '../../utils/tauriOpener';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 

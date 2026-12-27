@@ -56,7 +56,7 @@ fn window_visible(label: &str) -> Result<bool, String> {
     let label = label.to_string();
     on_main(move || {
         APP.get()
-            .and_then(|app| app.get_window(&label))
+            .and_then(|app| app.get_webview_window(&label))
             .and_then(|window| window.is_visible().ok())
             .unwrap_or(false)
     })
@@ -76,7 +76,7 @@ fn wait_visible(label: &str, timeout: Duration) -> Result<(), String> {
 fn close_window(label: &str) -> Result<(), String> {
     let label = label.to_string();
     on_main(move || {
-        if let Some(window) = APP.get().and_then(|app| app.get_window(&label)) {
+        if let Some(window) = APP.get().and_then(|app| app.get_webview_window(&label)) {
             let _ = window.close();
         }
     })
@@ -86,7 +86,7 @@ fn window_rect(label: &str) -> Result<(i32, i32, u32, u32), String> {
     let label = label.to_string();
     on_main(move || {
         APP.get()
-            .and_then(|app| app.get_window(&label))
+            .and_then(|app| app.get_webview_window(&label))
             .and_then(|window| {
                 let position = window.outer_position().ok()?;
                 let size = window.outer_size().ok()?;

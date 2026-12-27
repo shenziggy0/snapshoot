@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/api/http';
+import { fetch } from '../../../utils/tauriHttp';
 import { Language } from './info';
 
 class Pronunciation {

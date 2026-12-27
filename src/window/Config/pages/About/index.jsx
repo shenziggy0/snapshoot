@@ -1,8 +1,8 @@
 import { ArrowUpRight, BookOpen, ChevronRight, CircleArrowUp, CircleHelp, Folder, Github, Globe, MessagesSquare } from 'lucide-react';
 import { appLogDir, appConfigDir } from '@tauri-apps/api/path';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
-import { invoke } from '@tauri-apps/api';
+import { open } from '../../../../utils/tauriOpener';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useState } from 'react';
 import { appVersion } from '../../../../utils/env';
 

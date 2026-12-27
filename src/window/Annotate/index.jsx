@@ -1,10 +1,10 @@
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from '../../utils/tauriWindow';
 import { listen } from '@tauri-apps/api/event';
-import { save } from '@tauri-apps/api/dialog';
+import { save } from '@tauri-apps/plugin-dialog';
 import toast from 'react-hot-toast';
 import Toaster from '../../components/Toaster';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { useToastStyle } from '../../hooks';

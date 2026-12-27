@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import { osType } from '../../utils/env';
 
 export function useCaptureDrag(id, onError) {

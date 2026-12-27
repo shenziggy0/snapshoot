@@ -1,9 +1,9 @@
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from './utils/tauriWindow';
 import { BrowserRouter } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'next-themes';
 
-import { invoke } from '@tauri-apps/api/tauri';
+import { invoke } from '@tauri-apps/api/core';
 import React, { lazy, Suspense, useEffect } from 'react';
 import { store, waitForThemeSave } from './utils/store';
 import { useConfig } from './hooks';
@@ -48,7 +48,7 @@ export default function App() {
     const { i18n } = useTranslation();
 
     useEffect(() => {
-        store.load();
+        store?.reload?.();
     }, []);
 
     useEffect(() => {

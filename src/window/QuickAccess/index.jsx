@@ -1,11 +1,11 @@
 import { Check, History, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import './style.css';
-import { confirm } from '@tauri-apps/api/dialog';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
 import toast from 'react-hot-toast';
 import Toaster from '../../components/Toaster';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useToastStyle } from '../../hooks';
@@ -121,7 +121,7 @@ export default function QuickAccess() {
 
     const remove = async (id) => {
         try {
-            if (!await confirm(t('review.removeImage'), { type: 'warning' })) return;
+            if (!await confirm(t('review.removeImage'), { kind: 'warning' })) return;
             await invoke('capture_history_delete', { id });
             const next = items.filter((item) => item.id !== id);
             setItems(next);

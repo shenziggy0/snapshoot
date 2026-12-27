@@ -1,4 +1,4 @@
-import { Body } from '@tauri-apps/api/http';
+import { Body } from '../../../utils/tauriHttp';
 import { translateFetch as fetch } from '../../../utils/translate_fetch';
 
 export async function translate(text, _from, _to) {

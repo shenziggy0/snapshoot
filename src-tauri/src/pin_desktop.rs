@@ -1,5 +1,5 @@
 use serde::Serialize;
-use tauri::Window;
+use tauri::WebviewWindow;
 
 #[derive(Clone, Copy, serde::Deserialize, Serialize)]
 pub(crate) struct Point {
@@ -39,7 +39,7 @@ pub(crate) fn pin_cursor() -> Point {
 }
 
 #[tauri::command]
-pub(crate) async fn pin_desktop(window: Window) -> Result<Desktop, String> {
+pub(crate) async fn pin_desktop(window: WebviewWindow) -> Result<Desktop, String> {
     let (send, mut receive) = tauri::async_runtime::channel(1);
     crate::image_io::spawn_main(move || {
         let _ = send.try_send(desktop(&window));
@@ -50,7 +50,7 @@ pub(crate) async fn pin_desktop(window: Window) -> Result<Desktop, String> {
         .ok_or("pin.desktop_unavailable".to_string())?
 }
 
-fn desktop(window: &Window) -> Result<Desktop, String> {
+fn desktop(window: &WebviewWindow) -> Result<Desktop, String> {
     #[cfg(target_os = "macos")]
     let displays = crate::capture_macos::pin_displays();
     #[cfg(not(target_os = "macos"))]

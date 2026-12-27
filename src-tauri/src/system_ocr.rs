@@ -101,18 +101,25 @@ fn note_html(note: &ScreenshotNote) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn save_screenshot_note(
-    window: tauri::Window,
+    window: tauri::WebviewWindow,
     note: ScreenshotNote,
 ) -> Result<bool, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+
     let html = note_html(&note)?;
-    let Some(path) = tauri::api::dialog::blocking::FileDialogBuilder::new()
+    let Some(file_path) = window
+        .app_handle()
+        .dialog()
+        .file()
         .set_parent(&window)
         .set_file_name("snapshoot-note.html")
         .add_filter("HTML", &["html"])
-        .save_file()
+        .blocking_save_file()
     else {
         return Ok(false);
     };
+    let path = file_path.into_path().map_err(|err| err.to_string())?;
     if !path
         .extension()
         .and_then(|extension| extension.to_str())
@@ -338,7 +345,7 @@ pub fn system_ocr(lang: &str) -> Result<String, String> {
 #[cfg(target_os = "linux")]
 pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
     let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().tauri.bundle.identifier);
+    app_cache_dir_path.push(&app_handle.config().identifier);
     app_cache_dir_path.push("pot_screenshot_cut.png");
     let mut args = ["", ""];
     if lang != "auto" {

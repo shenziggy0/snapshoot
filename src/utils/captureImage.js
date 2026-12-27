@@ -1,4 +1,4 @@
-import { readBinaryFile } from '@tauri-apps/api/fs';
+import { readBinaryFile } from './tauriFs';
 
 function loadHtmlImage(src, withCors = false) {
     return new Promise((resolve, reject) => {

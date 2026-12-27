@@ -2,13 +2,14 @@
 //! permissions once per installed version, before any permission prompt.
 use log::{info, warn};
 use std::{fs, io, path::Path, process::Command};
-use tauri::api::dialog::{MessageDialogBuilder, MessageDialogButtons};
+use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 const SERVICES: [&str; 2] = ["ScreenCapture", "Accessibility"];
 
 fn reset(app: &tauri::AppHandle, service: &str) -> bool {
     match Command::new("/usr/bin/tccutil")
-        .args(["reset", service, &app.config().tauri.bundle.identifier])
+        .args(["reset", service, &app.config().identifier])
         .output()
     {
         Ok(output) if output.status.success() => {
@@ -80,21 +81,31 @@ pub fn show_status(app: tauri::AppHandle, index: usize) {
         "Close"
     };
     let pane = ["Privacy_ScreenCapture", "Privacy_Accessibility"][index];
-    MessageDialogBuilder::new(name, status)
-        .buttons(MessageDialogButtons::OkCancelWithLabels(action.into(), next.into()))
+    let app_for_cb = app.clone();
+    app.dialog()
+        .message(status)
+        .title(name)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            action.into(),
+            next.into(),
+        ))
         .show(move |proceed| {
             if proceed {
-                if !allowed && !reset(&app, SERVICES[index]) {
-                    MessageDialogBuilder::new(name, if zh {
-                        "自动重置失败。请在系统设置中移除旧条目，再添加 Snapshoot。授权后请退出并重新打开应用。"
-                    } else {
-                        "Reset failed. Remove the old entry in System Settings, add Snapshoot again, then quit and reopen it."
-                    }).show(move |_| open_settings(pane));
+                if !allowed && !reset(&app_for_cb, SERVICES[index]) {
+                    app_for_cb
+                        .dialog()
+                        .message(if zh {
+                            "自动重置失败。请在系统设置中移除旧条目，再添加 Snapshoot。授权后请退出并重新打开应用。"
+                        } else {
+                            "Reset failed. Remove the old entry in System Settings, add Snapshoot again, then quit and reopen it."
+                        })
+                        .title(name)
+                        .show(move |_| open_settings(pane));
                 } else {
                     open_settings(pane);
                 }
             } else if index == 0 {
-                show_status(app, 1);
+                show_status(app_for_cb, 1);
             }
         });
 }
@@ -139,7 +150,7 @@ pub fn prepare(app: &tauri::AppHandle, existing_install: bool) -> bool {
     if cfg!(debug_assertions) || crate::smoke::enabled() {
         return false;
     }
-    let Some(dir) = app.path_resolver().app_config_dir() else {
+    let Ok(dir) = app.path().app_config_dir() else {
         warn!("Cannot locate permission migration marker; skipping reset");
         return false;
     };
@@ -207,8 +218,10 @@ pub fn prepare(app: &tauri::AppHandle, existing_install: bool) -> bool {
         };
         ("Permissions after update", format!("{status}{details}\n\nIn Privacy & Security, enable Snapshoot under Screen Recording (or Screen & System Audio Recording) and Accessibility. Then fully quit and reopen Snapshoot.\n\nThis version will not reset permissions again on the next launch."), "Open System Settings", "Later")
     };
-    MessageDialogBuilder::new(title, message)
-        .buttons(MessageDialogButtons::OkCancelWithLabels(
+    app.dialog()
+        .message(message)
+        .title(title)
+        .buttons(MessageDialogButtons::OkCancelCustom(
             open.into(),
             later.into(),
         ))

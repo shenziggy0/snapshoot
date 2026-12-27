@@ -1,5 +1,5 @@
-import { readBinaryFile, BaseDirectory } from '@tauri-apps/api/fs';
-import { fetch, Body } from '@tauri-apps/api/http';
+import { readBinaryFile, BaseDirectory } from '../../../utils/tauriFs';
+import { fetch, Body } from '../../../utils/tauriHttp';
 import { nanoid } from 'nanoid';
 import md5 from '../../../utils/md5';
 

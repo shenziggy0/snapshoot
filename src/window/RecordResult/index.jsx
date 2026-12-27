@@ -1,9 +1,9 @@
 import { ClipboardCheck, ClipboardX, Film, FolderOpen, Play, Trash2, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api';
-import { confirm, save } from '@tauri-apps/api/dialog';
+import { invoke } from '@tauri-apps/api/core';
+import { confirm, save } from '@tauri-apps/plugin-dialog';
 import { listen } from '@tauri-apps/api/event';
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from '../../utils/tauriWindow';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nextui-org/react';
 import { clipRange, supportsVideoTools } from './videoTools';
@@ -114,7 +114,7 @@ export default function RecordResult() {
             if (name === 'delete') {
                 const approved = await confirm(t('screen_record.confirm_delete', { path: result.path }), {
                     title: t('screen_record.delete'),
-                    type: 'warning',
+                    kind: 'warning',
                 });
                 if (current !== revision.current) return;
                 if (!approved) {

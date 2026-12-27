@@ -1,0 +1,105 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "default",
+    "description": "Default capability for all Snapshoot desktop windows",
+    "windows": [
+        "*"
+    ],
+    "permissions": [
+        "core:default",
+        "core:event:default",
+        "core:app:default",
+        "core:path:default",
+        "core:window:allow-close",
+        "core:window:allow-minimize",
+        "core:window:allow-maximize",
+        "core:window:allow-unmaximize",
+        "core:window:allow-is-maximized",
+        "core:window:allow-is-decorated",
+        "core:window:allow-show",
+        "core:window:allow-hide",
+        "core:window:allow-set-always-on-top",
+        "core:window:allow-set-size",
+        "core:window:allow-set-position",
+        "core:window:allow-set-focus",
+        "core:window:allow-start-dragging",
+        "core:window:allow-current-monitor",
+        "core:window:allow-inner-position",
+        "core:window:allow-outer-position",
+        "core:window:allow-inner-size",
+        "core:window:allow-scale-factor",
+        "autostart:default",
+        "clipboard-manager:allow-write-text",
+        "dialog:allow-open",
+        "dialog:allow-save",
+        "dialog:allow-confirm",
+        "global-shortcut:default",
+        "log:default",
+        "notification:default",
+        "os:default",
+        "store:default",
+        "sql:default",
+        "sql:allow-load",
+        "sql:allow-execute",
+        "sql:allow-select",
+        "sql:allow-close",
+        {
+            "identifier": "http:default",
+            "allow": [
+                { "url": "http://**" },
+                { "url": "https://**" }
+            ]
+        },
+        {
+            "identifier": "opener:allow-open-url",
+            "allow": [
+                { "url": "http://**" },
+                { "url": "https://**" }
+            ]
+        },
+        {
+            "identifier": "opener:allow-open-path",
+            "allow": [
+                { "path": "**" }
+            ]
+        },
+        {
+            "identifier": "fs:allow-read-file",
+            "allow": [
+                { "path": "$APPCONFIG/plugins/**" },
+                { "path": "$APPCACHE/**" }
+            ]
+        },
+        {
+            "identifier": "fs:allow-read-text-file",
+            "allow": [
+                { "path": "$APPCONFIG/plugins/**" },
+                { "path": "$APPCACHE/**" }
+            ]
+        },
+        {
+            "identifier": "fs:allow-read-dir",
+            "allow": [
+                { "path": "$APPCONFIG/plugins" },
+                { "path": "$APPCONFIG/plugins/**" },
+                { "path": "$APPCACHE/**" }
+            ]
+        },
+        {
+            "identifier": "fs:allow-exists",
+            "allow": [
+                { "path": "$APPCONFIG/plugins" },
+                { "path": "$APPCONFIG/plugins/**" },
+                { "path": "$APPCONFIG/config.json" },
+                { "path": "$APPCACHE/**" }
+            ]
+        },
+        {
+            "identifier": "fs:allow-watch",
+            "allow": [
+                { "path": "$APPCONFIG/config.json" }
+            ]
+        },
+        "fs:allow-unwatch"
+    ]
+}

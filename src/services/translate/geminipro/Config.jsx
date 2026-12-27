@@ -4,7 +4,7 @@ import { Input, Button, Switch, Textarea } from '@nextui-org/react';
 import toast from 'react-hot-toast';
 import Toaster from '../../../components/Toaster';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
+import { open } from '../../../utils/tauriOpener';
 import React, { useState } from 'react';
 
 import { useConfig } from '../../../hooks/useConfig';

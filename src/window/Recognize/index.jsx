@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Pin, ScanText } from 'lucide-react';
-import { appWindow } from '@tauri-apps/api/window';
+import { appWindow } from '../../utils/tauriWindow';
 import React, { useState, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@nextui-org/react';

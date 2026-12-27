@@ -12,10 +12,10 @@ import {
     DropdownTrigger,
     Tooltip,
 } from '@nextui-org/react';
-import { BaseDirectory, readTextFile } from '@tauri-apps/api/fs';
-import { sendNotification } from '@tauri-apps/api/notification';
+import { BaseDirectory, readTextFile } from '../../../../utils/tauriFs';
+import { sendNotification } from '@tauri-apps/plugin-notification';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
-import { writeText } from '@tauri-apps/api/clipboard';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
@@ -31,7 +31,7 @@ import { openHistory } from '../../../../utils/history';
 import * as builtinServices from '../../../../services/translate';
 import * as builtinTtsServices from '../../../../services/tts';
 
-import { info, error as logError } from 'tauri-plugin-log-api';
+import { info, error as logError } from '@tauri-apps/plugin-log';
 import {
     INSTANCE_NAME_CONFIG_KEY,
     ServiceSourceType,

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api';
-import { writeText } from '@tauri-apps/api/clipboard';
+import { invoke } from '@tauri-apps/api/core';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import toast from 'react-hot-toast';
 import { recognizeOnce } from '../../utils/recognizeOnce';
 import { translateOnce } from '../../utils/translate_once';

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import { Button, Input, Textarea } from '@nextui-org/react';
 
 export default function CaptureDetails({ item, reportError, onClose }) {

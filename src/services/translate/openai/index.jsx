@@ -1,4 +1,4 @@
-import { fetch, Body } from '@tauri-apps/api/http';
+import { fetch, Body } from '../../../utils/tauriHttp';
 import { translateStream } from '../../../utils/translate_stream';
 import { Language } from './info';
 import { defaultRequestArguments } from './Config';

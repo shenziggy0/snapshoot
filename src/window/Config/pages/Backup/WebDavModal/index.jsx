@@ -1,4 +1,4 @@
-import { confirm } from '@tauri-apps/api/dialog';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import { Trash2 } from 'lucide-react';
 import { Modal, ModalContent, ModalHeader, ModalBody, Button, Skeleton } from '@nextui-org/react';
 import React, { useEffect, useState } from 'react';
@@ -118,7 +118,7 @@ export default function WebDavModal(props) {
                                                     color='danger'
                                                     variant='flat'
                                                     onPress={async () => {
-                                                        if (!await confirm(t('review.deleteBackup', { file }), { type: 'warning' })) return;
+                                                        if (!await confirm(t('review.deleteBackup', { file }), { kind: 'warning' })) return;
                                                         webdav.remove(url, username, password, file).then(
                                                             () => {
                                                                 setWebdavList(

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import { ArrowUpRight, ChevronRight, Image as ImageIcon, Languages, Scan, Video } from 'lucide-react';
 import { useConfig } from '../../../../hooks';
 import { osType } from '../../../../utils/env';

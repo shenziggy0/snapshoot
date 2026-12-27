@@ -103,8 +103,8 @@ jobs:
                   mkdir "$SOURCE_DIR"
                   git archive "$RELEASE_COMMIT" | tar -x -C "$SOURCE_DIR"
                   cd "$SOURCE_DIR"
-                  sed -i "s/\"version\":.*/\"version\": \"$VERSION\",/g" package.json
-                  sed -i "s/\"version\":.*/\"version\": \"$VERSION\"/g" src-tauri/tauri.conf.json
+                  sed -i "s/\"version\": *\"[^\"]*\"/\"version\": \"$VERSION\"/" package.json
+                  sed -i "s/\"version\": *\"[^\"]*\"/\"version\": \"$VERSION\"/" src-tauri/tauri.conf.json
                   sed -i "s/^version = .*/version = \"$VERSION\"/" src-tauri/Cargo.toml
                   test ! -e .git
             - name: Upload release source

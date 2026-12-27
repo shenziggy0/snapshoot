@@ -2,45 +2,40 @@ use crate::{error::Error, APP};
 use dirs::config_dir;
 use log::{info, warn};
 use serde_json::{json, Value};
-use std::sync::Mutex;
+use std::sync::Arc;
 use tauri::{Manager, Wry};
-use tauri_plugin_store::{Store, StoreBuilder};
+use tauri_plugin_store::{Store, StoreExt};
 
-pub struct StoreWrapper(pub Mutex<Store<Wry>>);
+pub struct StoreWrapper(pub Arc<Store<Wry>>);
 
 pub fn init_config(app: &mut tauri::App) {
-    let config_path = config_dir().unwrap();
-    let config_path = config_path.join(app.config().tauri.bundle.identifier.clone());
-    let config_path = config_path.join("config.json");
+    let config_path = config_dir()
+        .expect("config dir must be available")
+        .join(&app.config().identifier)
+        .join("config.json");
     info!("Load config from: {:?}", config_path);
-    let mut store = StoreBuilder::new(app.handle(), config_path).build();
-
-    match store.load() {
-        Ok(_) => info!("Config loaded"),
+    match app.store(&config_path) {
+        Ok(store) => {
+            info!("Config loaded");
+            app.manage(StoreWrapper(store));
+            let _ = check_service_available();
+        }
         Err(e) => {
             warn!("Config load error: {:?}", e);
-            info!("Config not found, creating new config");
         }
     }
-    app.manage(StoreWrapper(Mutex::new(store)));
-    let _ = check_service_available();
 }
 
 fn check_available(list: Vec<String>, builtin: Vec<&str>, plugin: Vec<String>, key: &str) {
     let origin_length = list.len();
     let mut new_list = list.clone();
     for service in list {
-        let name = service.split("@").collect::<Vec<&str>>()[0];
-        let mut is_available = true;
-        if name.starts_with("plugin") {
-            if !plugin.contains(&name.to_string()) {
-                is_available = false;
-            }
+        let name = service.split('@').next().unwrap_or("");
+        let is_available = if name.starts_with("plugin") {
+            plugin.contains(&name.to_string())
         } else {
-            if !builtin.contains(&name) {
-                is_available = false;
-            }
-        }
+            builtin.contains(&name)
+        };
         if !is_available {
             new_list.retain(|x| x != &service);
         }
@@ -127,7 +122,8 @@ pub fn check_service_available() -> Result<(), Error> {
         );
     }
     if let Some(collection_service_list) = get("collection_service_list") {
-        let collection_service_list: Vec<String> = serde_json::from_value(collection_service_list)?;
+        let collection_service_list: Vec<String> =
+            serde_json::from_value(collection_service_list)?;
         check_available(
             collection_service_list,
             builtin_collection_list,
@@ -141,7 +137,7 @@ pub fn check_service_available() -> Result<(), Error> {
 pub fn get_plugin_list(plugin_type: &str) -> Option<Vec<String>> {
     let app_handle = APP.get()?;
     let config_dir = dirs::config_dir()?;
-    let config_dir = config_dir.join(&app_handle.config().tauri.bundle.identifier);
+    let config_dir = config_dir.join(&app_handle.config().identifier);
     let plugin_dir = config_dir.join("plugins").join(plugin_type);
 
     // dirs in plugin_dir
@@ -166,12 +162,8 @@ pub fn get_plugin_list(plugin_type: &str) -> Option<Vec<String>> {
 }
 
 pub fn get(key: &str) -> Option<Value> {
-    let state = APP.get()?.state::<StoreWrapper>();
-    let store = state
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    store.get(key).cloned()
+    let state = APP.get()?.try_state::<StoreWrapper>()?;
+    state.0.get(key)
 }
 
 pub fn set<T: serde::ser::Serialize>(key: &str, value: T) {
@@ -179,16 +171,12 @@ pub fn set<T: serde::ser::Serialize>(key: &str, value: T) {
         warn!("Config set({key}) skipped before APP initialization");
         return;
     };
-    let state = app.state::<StoreWrapper>();
-    let mut store = state
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Err(err) = store.insert(key.to_string(), json!(value)) {
-        warn!("Config insert({key}) failed: {err}");
+    let Some(state) = app.try_state::<StoreWrapper>() else {
+        warn!("Config set({key}) skipped before StoreWrapper initialization");
         return;
-    }
-    if let Err(err) = store.save() {
+    };
+    state.0.set(key.to_string(), json!(value));
+    if let Err(err) = state.0.save() {
         warn!("Config save({key}) failed: {err}");
     }
 }
@@ -197,10 +185,8 @@ pub fn is_first_run() -> bool {
     let Some(app) = APP.get() else {
         return false;
     };
-    let state = app.state::<StoreWrapper>();
-    let store = state
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    store.is_empty()
+    let Some(state) = app.try_state::<StoreWrapper>() else {
+        return true;
+    };
+    state.0.is_empty()
 }

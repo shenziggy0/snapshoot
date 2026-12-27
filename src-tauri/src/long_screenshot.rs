@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 const MIN_REGION_WIDTH: u32 = 16;
 const MIN_REGION_HEIGHT: u32 = 32;
@@ -124,7 +124,7 @@ fn publish_status(app: &AppHandle, shared: &SharedSession, next: LongCaptureStat
     }
     *status = next.clone();
     drop(status);
-    if let Err(err) = app.emit_all("long-capture-status", next) {
+    if let Err(err) = app.emit("long-capture-status", next) {
         warn!("long capture status emit failed: {err}");
     }
 }

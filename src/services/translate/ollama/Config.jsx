@@ -4,7 +4,7 @@ import { INSTANCE_NAME_CONFIG_KEY } from '../../../utils/service_instance';
 import toast from 'react-hot-toast';
 import Toaster from '../../../components/Toaster';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
+import { open } from '../../../utils/tauriOpener';
 import React, { useEffect, useState } from 'react';
 import { Ollama } from 'ollama/browser';
 

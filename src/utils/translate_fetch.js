@@ -1,4 +1,4 @@
-import { fetch as tauriFetch } from '@tauri-apps/api/http';
+import { fetch as tauriFetch } from './tauriHttp';
 
 export const TRANSLATE_TIMEOUT_SECS = 8;
 

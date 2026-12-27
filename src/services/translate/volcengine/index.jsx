@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/api/http';
+import { fetch } from '../../../utils/tauriHttp';
 import CryptoJS from 'crypto-js';
 
 export async function translate(text, from, to, options = {}) {

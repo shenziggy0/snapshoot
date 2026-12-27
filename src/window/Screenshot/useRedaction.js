@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 import toast from 'react-hot-toast';
 import { clamp, sensitiveLine } from './geometry';
 

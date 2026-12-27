@@ -1,8 +1,8 @@
-import { Store } from 'tauri-plugin-store-api';
+import { Store } from '@tauri-apps/plugin-store';
 import { appConfigDir, join } from '@tauri-apps/api/path';
-import { watch } from 'tauri-plugin-fs-watch-api';
+import { watch } from '@tauri-apps/plugin-fs';
 import { emit } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api';
+import { invoke } from '@tauri-apps/api/core';
 
 /** @type {Store} */
 export let store;
@@ -54,11 +54,11 @@ export async function waitForThemeSave() {
 export async function initStore() {
     const appConfigDirPath = await appConfigDir();
     const appConfigPath = await join(appConfigDirPath, 'config.json');
-    store = new Store(appConfigPath);
+    store = await Store.load(appConfigPath);
     // File watching is only needed for external config edits. Do not hold the
     // first render behind another IPC round-trip.
     void watch(appConfigPath, async () => {
-        await store.load();
+        await store.reload();
         await invoke('reload_store');
     }).catch((error) => console.error('config watch failed', error));
 }
