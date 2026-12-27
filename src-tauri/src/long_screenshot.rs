@@ -92,15 +92,15 @@ pub struct LongCaptureManager {
     next_id: AtomicU64,
 }
 
+fn lock_or_recover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn is_active() -> bool {
     APP.get()
-        .map(|app| {
-            app.state::<LongCaptureManager>()
-                .active
-                .lock()
-                .unwrap()
-                .is_some()
-        })
+        .map(|app| lock_or_recover(&app.state::<LongCaptureManager>().active).is_some())
         .unwrap_or(false)
 }
 
@@ -118,7 +118,7 @@ fn crop_region(image: &RgbaImage, region: CaptureRegion) -> Result<RgbaImage, St
 }
 
 fn publish_status(app: &AppHandle, shared: &SharedSession, next: LongCaptureStatus) {
-    let mut status = shared.status.lock().unwrap();
+    let mut status = lock_or_recover(&shared.status);
     if *status == next {
         return;
     }
@@ -130,7 +130,7 @@ fn publish_status(app: &AppHandle, shared: &SharedSession, next: LongCaptureStat
 }
 
 fn error_status(shared: &SharedSession, message: &str) -> LongCaptureStatus {
-    let status = shared.status.lock().unwrap();
+    let status = lock_or_recover(&shared.status);
     LongCaptureStatus {
         session_id: shared.id,
         state: LongCaptureState::Error,
@@ -169,7 +169,7 @@ fn process_frame(app: &AppHandle, shared: &Arc<SharedSession>) {
     }
 
     let (result, width, height) = {
-        let mut output = shared.output.lock().unwrap();
+        let mut output = lock_or_recover(&shared.output);
         let result = integrate(&mut output, &frame);
         (result, output.width, output.height)
     };
@@ -184,7 +184,7 @@ fn process_frame(app: &AppHandle, shared: &Arc<SharedSession>) {
         AppendResult::Unchanged => {
             // A single missed grab should not leave the hint stuck on an error
             // once frames are matching again.
-            let status = shared.status.lock().unwrap().clone();
+            let status = lock_or_recover(&shared.status).clone();
             if status.state == LongCaptureState::Error
                 && status.message.as_deref() == Some(MSG_CAPTURE_FAILED)
             {
@@ -240,8 +240,11 @@ fn spawn_worker(app: AppHandle, shared: Arc<SharedSession>) -> JoinHandle<()> {
             if pause.is_zero() {
                 continue;
             }
-            let guard = shared.capture_requested.lock().unwrap();
-            let (guard, _) = shared.capture_signal.wait_timeout(guard, pause).unwrap();
+            let guard = lock_or_recover(&shared.capture_requested);
+            let (guard, _) = shared
+                .capture_signal
+                .wait_timeout(guard, pause)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             drop(guard);
         }
     })
@@ -255,7 +258,7 @@ pub fn abandon_active() {
         return;
     };
     let manager = app.state::<LongCaptureManager>();
-    let mut slot = manager.active.lock().unwrap();
+    let mut slot = lock_or_recover(&manager.active);
     let Some(session) = slot.take() else {
         return;
     };
@@ -277,7 +280,7 @@ pub fn abandon_active() {
     thread::spawn(move || {
         let _ = active.worker.join();
         remove_frame_cache();
-        *app.state::<LongCaptureManager>().active.lock().unwrap() = None;
+        *lock_or_recover(&app.state::<LongCaptureManager>().active) = None;
     });
 }
 
@@ -286,7 +289,7 @@ impl LongCaptureManager {
         if !crate::window::overlay_boot_state().1 {
             return Err(MSG_FINISH_FAILED.into());
         }
-        if self.active.lock().unwrap().is_some() {
+        if lock_or_recover(&self.active).is_some() {
             return Err("a long capture is already running".into());
         }
         let source_path = cache_file("pot_screenshot.png");
@@ -328,22 +331,22 @@ impl LongCaptureManager {
             region.height
         );
         // 启动命令在 UI 线程串行运行，只有启动能在空槽中创建会话。
-        *self.active.lock().unwrap() = Some(Session::Capturing(ActiveSession { shared, worker }));
+        *lock_or_recover(&self.active) = Some(Session::Capturing(ActiveSession { shared, worker }));
         Ok(status)
     }
 
     pub fn status(&self) -> Result<LongCaptureStatus, String> {
-        let active = self.active.lock().unwrap();
+        let active = lock_or_recover(&self.active);
         let Some(Session::Capturing(session)) = active.as_ref() else {
             return Err("no active long capture".into());
         };
-        let status = session.shared.status.lock().unwrap().clone();
+        let status = lock_or_recover(&session.shared.status).clone();
         Ok(status)
     }
 
     pub fn scroll(&self, delta_y: i32) -> Result<(), String> {
         let shared = {
-            let active = self.active.lock().unwrap();
+            let active = lock_or_recover(&self.active);
             let Some(Session::Capturing(session)) = active.as_ref() else {
                 return Ok(());
             };
@@ -375,7 +378,7 @@ impl LongCaptureManager {
                 }
             }
         }
-        let mut requested = shared.capture_requested.lock().unwrap();
+        let mut requested = lock_or_recover(&shared.capture_requested);
         *requested = requested.saturating_add(1);
         drop(requested);
         shared.capture_signal.notify_one();
@@ -385,7 +388,7 @@ impl LongCaptureManager {
     fn finish(&self, copy: bool) -> Result<(), String> {
         let cancelled = Arc::new(AtomicBool::new(false));
         let session = {
-            let mut slot = self.active.lock().unwrap();
+            let mut slot = lock_or_recover(&self.active);
             match slot.as_ref() {
                 Some(Session::Outputting(_)) => {
                     return Err("a long capture is already finishing".into())
@@ -397,7 +400,7 @@ impl LongCaptureManager {
                 }
                 _ => slot
                     .replace(Session::Outputting(cancelled.clone()))
-                    .unwrap(),
+                    .ok_or_else(|| MSG_FINISH_FAILED.to_string())?,
             }
         };
 
@@ -410,7 +413,7 @@ impl LongCaptureManager {
                     Ok(image) => Arc::new(image),
                     Err(error) => {
                         warn!("long capture freeze failed: {error}");
-                        *self.active.lock().unwrap() = None;
+                        *lock_or_recover(&self.active) = None;
                         return Err(MSG_FINISH_FAILED.into());
                     }
                 }
@@ -424,7 +427,7 @@ impl LongCaptureManager {
         } else {
             write_png(&cut_image_path(), &image).map_err(|err| err.to_string())
         };
-        let mut slot = self.active.lock().unwrap();
+        let mut slot = lock_or_recover(&self.active);
         if let Err(error) = output {
             if cancelled.load(Ordering::SeqCst) {
                 *slot = None;
@@ -569,7 +572,7 @@ pub fn long_capture_save(
     source_pixels: Option<CaptureRegion>,
 ) -> Result<(), String> {
     let image = {
-        let guard = manager.active.lock().unwrap();
+        let guard = lock_or_recover(&manager.active);
         if crate::window::overlay_boot_state().0 != request_id {
             return Err(MSG_FINISH_FAILED.into());
         }

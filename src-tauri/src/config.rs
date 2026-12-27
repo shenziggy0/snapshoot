@@ -139,11 +139,10 @@ pub fn check_service_available() -> Result<(), Error> {
 }
 
 pub fn get_plugin_list(plugin_type: &str) -> Option<Vec<String>> {
-    let app_handle = APP.get().unwrap();
+    let app_handle = APP.get()?;
     let config_dir = dirs::config_dir()?;
-    let config_dir = config_dir.join(app_handle.config().tauri.bundle.identifier.clone());
-    let plugin_dir = config_dir.join("plugins");
-    let plugin_dir = plugin_dir.join(plugin_type);
+    let config_dir = config_dir.join(&app_handle.config().tauri.bundle.identifier);
+    let plugin_dir = config_dir.join("plugins").join(plugin_type);
 
     // dirs in plugin_dir
     let mut plugin_list = vec![];
@@ -167,20 +166,41 @@ pub fn get_plugin_list(plugin_type: &str) -> Option<Vec<String>> {
 }
 
 pub fn get(key: &str) -> Option<Value> {
-    let state = APP.get().unwrap().state::<StoreWrapper>();
-    let store = state.0.lock().unwrap();
+    let state = APP.get()?.state::<StoreWrapper>();
+    let store = state
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     store.get(key).cloned()
 }
 
 pub fn set<T: serde::ser::Serialize>(key: &str, value: T) {
-    let state = APP.get().unwrap().state::<StoreWrapper>();
-    let mut store = state.0.lock().unwrap();
-    store.insert(key.to_string(), json!(value)).unwrap();
-    store.save().unwrap();
+    let Some(app) = APP.get() else {
+        warn!("Config set({key}) skipped before APP initialization");
+        return;
+    };
+    let state = app.state::<StoreWrapper>();
+    let mut store = state
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Err(err) = store.insert(key.to_string(), json!(value)) {
+        warn!("Config insert({key}) failed: {err}");
+        return;
+    }
+    if let Err(err) = store.save() {
+        warn!("Config save({key}) failed: {err}");
+    }
 }
 
 pub fn is_first_run() -> bool {
-    let state = APP.get().unwrap().state::<StoreWrapper>();
-    let store = state.0.lock().unwrap();
+    let Some(app) = APP.get() else {
+        return false;
+    };
+    let state = app.state::<StoreWrapper>();
+    let store = state
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     store.is_empty()
 }

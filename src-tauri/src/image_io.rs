@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 /// through the normal logger so a missing cache directory does not drop it.
 pub fn diag_log(tag: &str, message: &str) {
     log::debug!("[{tag}] {message}");
+    if APP.get().is_none() {
+        return;
+    }
     let path = app_cache_dir().join("diag.log");
     let line = format!("[{tag}] {message}\n");
     if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -21,7 +24,7 @@ pub fn diag_log(tag: &str, message: &str) {
 }
 
 pub fn app_cache_dir() -> PathBuf {
-    let app = APP.get().unwrap();
+    let app = APP.get().expect("APP initialized before app_cache_dir");
     let mut path = dirs::cache_dir().expect("Get Cache Dir Failed");
     path.push(&app.config().tauri.bundle.identifier);
     if !path.exists() {
@@ -92,7 +95,7 @@ where
     F: FnOnce() + Send + 'static,
 {
     APP.get()
-        .unwrap()
+        .ok_or_else(|| "application is not initialized".to_string())?
         .run_on_main_thread(task)
         .map_err(|err| err.to_string())
 }

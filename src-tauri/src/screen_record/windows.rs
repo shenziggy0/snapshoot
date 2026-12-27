@@ -29,6 +29,16 @@ use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTIT
 type WinResult<T> = windows::core::Result<T>;
 const TICKS: i64 = 10_000_000;
 
+fn win_fail(message: &str) -> windows::core::Error {
+    windows::core::Error::new(windows::core::HRESULT(0x80004005u32 as i32), message)
+}
+
+fn lock_status(mutex: &Mutex<RecordStatus>) -> std::sync::MutexGuard<'_, RecordStatus> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn supported() -> bool {
     // CreateForMonitor was introduced in Windows 10 1903 (build 18362).
     #[repr(C)]
@@ -102,7 +112,7 @@ impl Recorder {
         let worker = thread::spawn(move || {
             let result = unsafe { record(&opts, receiver, &shared, &ready_tx) }.map_err(failure);
             if let Err(err) = &result {
-                let mut state = shared.lock().unwrap();
+                let mut state = lock_status(&shared);
                 state.state = RecordState::Error;
                 state.message = Some(err.clone());
                 let _ = ready_tx.send(Err(err.clone()));
@@ -129,7 +139,7 @@ impl Recorder {
     }
 
     pub fn status(&self) -> RecordStatus {
-        self.status.lock().unwrap().clone()
+        lock_status(&self.status).clone()
     }
     fn set_paused(&self, paused: bool) -> Result<(), String> {
         let (tx, rx) = mpsc::sync_channel(1);
@@ -299,8 +309,8 @@ impl Capture {
             None,
             Some(&mut context),
         )?;
-        let device = device.unwrap();
-        let context = context.unwrap();
+        let device = device.ok_or_else(|| win_fail("missing D3D11 device"))?;
+        let context = context.ok_or_else(|| win_fail("missing D3D11 device context"))?;
         let dxgi: IDXGIDevice = device.cast()?;
         let direct: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)?.cast()?;
         let monitor = MonitorFromPoint(
@@ -445,8 +455,8 @@ impl Capture {
             staging,
             video,
             processor,
-            input_view: input_view.unwrap(),
-            output_view: output_view.unwrap(),
+            input_view: input_view.ok_or_else(|| win_fail("missing D3D11 video input view"))?,
+            output_view: output_view.ok_or_else(|| win_fail("missing D3D11 video output view"))?,
             region: D3D11_BOX {
                 left: options.region.x,
                 top: options.region.y,
@@ -537,7 +547,7 @@ impl Encoder {
     unsafe fn new(options: &RecordOptions) -> WinResult<Self> {
         let mut attributes = None;
         MFCreateAttributes(&mut attributes, 4)?;
-        let attributes = attributes.unwrap();
+        let attributes = attributes.ok_or_else(|| win_fail("missing Media Foundation attributes"))?;
         attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
         attributes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
         attributes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
@@ -696,7 +706,9 @@ impl Loopback {
     }
 
     unsafe fn silence_until(&mut self, encoder: &Encoder, frame: i64) -> WinResult<()> {
-        let stream = encoder.audio.unwrap();
+        let stream = encoder
+            .audio
+            .ok_or_else(|| win_fail("missing audio encoder stream"))?;
         while self.written < frame {
             let count = (frame - self.written).min(4800);
             encoder.write(
@@ -798,8 +810,11 @@ impl Loopback {
             }
             self.silence_until(encoder, position)?;
             let offset = (boundary_skip + overlap) as usize * 4;
+            let stream = encoder
+                .audio
+                .ok_or_else(|| win_fail("missing audio encoder stream"))?;
             encoder.write(
-                encoder.audio.unwrap(),
+                stream,
                 &bytes[offset..offset + count as usize * 4],
                 self.written * TICKS / AUDIO_RATE,
                 count * TICKS / AUDIO_RATE,
@@ -893,7 +908,7 @@ unsafe fn record(
             frames_written += 1;
         }
         {
-            let mut state = status.lock().unwrap();
+            let mut state = lock_status(status);
             state.elapsed_ms = (elapsed.max(0) / 10_000) as u64;
             state.state = if paused_at.is_some() {
                 RecordState::Paused
@@ -926,7 +941,7 @@ unsafe fn record(
                         minimum_qpc = now;
                     }
                 }
-                status.lock().unwrap().state = if pause {
+                lock_status(status).state = if pause {
                     RecordState::Paused
                 } else {
                     RecordState::Recording
@@ -934,7 +949,7 @@ unsafe fn record(
                 let _ = reply.send(());
             }
             Ok(Command::Stop) => {
-                status.lock().unwrap().state = RecordState::Finalizing;
+                lock_status(status).state = RecordState::Finalizing;
                 let end = paused_at.unwrap_or(clock.now()?);
                 let elapsed = (end - origin - paused_ticks).max(0);
                 if let Some(audio) = audio.as_mut() {

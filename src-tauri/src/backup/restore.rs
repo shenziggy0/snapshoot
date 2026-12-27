@@ -46,7 +46,9 @@ fn stage_archive(file: File, stage: &Path, password: &str) -> Result<Vec<PathBuf
             fs::create_dir_all(&path)?;
             continue;
         }
-        fs::create_dir_all(path.parent().unwrap())?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         let mut output = File::create_new(&path)?;
         let size = entry.size();
         // 读到 EOF 触发 ZIP 的 CRC 校验。限制解压量，防止实际数据超过声明长度。
@@ -144,23 +146,27 @@ impl Replacements {
     ) -> io::Result<()> {
         for file in files {
             let mut parent = root.to_owned();
-            for part in file.parent().unwrap().components() {
-                parent.push(part);
-                match parent.symlink_metadata() {
-                    Ok(meta) if meta.is_dir() => {}
-                    Ok(_) => return Err(invalid("插件目录不是普通目录")),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                        fs::create_dir(&parent)?;
-                        self.directories.push(parent.clone());
+            if let Some(rel_parent) = file.parent() {
+                for part in rel_parent.components() {
+                    parent.push(part);
+                    match parent.symlink_metadata() {
+                        Ok(meta) if meta.is_dir() => {}
+                        Ok(_) => return Err(invalid("插件目录不是普通目录")),
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                            fs::create_dir(&parent)?;
+                            self.directories.push(parent.clone());
+                        }
+                        Err(e) => return Err(e),
                     }
-                    Err(e) => return Err(e),
                 }
             }
             let target = root.join(file);
             let old = match target.symlink_metadata() {
                 Ok(meta) if meta.is_file() => {
                     let copy = previous.join(file);
-                    fs::create_dir_all(copy.parent().unwrap())?;
+                    if let Some(copy_parent) = copy.parent() {
+                        fs::create_dir_all(copy_parent)?;
+                    }
                     fs::copy(&target, &copy)?;
                     Some(copy)
                 }
@@ -199,7 +205,10 @@ fn refresh_stores(path: PathBuf, config: Config) {
             .build()
     };
     let state = app.state::<crate::config::StoreWrapper>();
-    *state.0.lock().unwrap() = make_store();
+    *state
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = make_store();
     if let Err(error) = with_store(
         app.clone(),
         app.state::<StoreCollection<_>>(),

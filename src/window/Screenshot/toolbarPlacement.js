@@ -47,10 +47,11 @@ function overlap(a, b) {
 export function placeResultPanel({ selection, toolbar, viewport, size, margin = 8, gap = 8 }) {
     const right = viewport.w - margin;
     const bottom = viewport.h - margin;
-    const width = Math.min(size.w, right - margin);
+    const width = Math.max(1, Math.min(size.w, right - margin));
     // The overlay uses this same height cap while a transcript is open.
     const available = Math.max(1, bottom - margin);
     const minHeight = Math.min(128, size.h, available);
+    const minUnobstructed = Math.min(48, size.h, available);
     const aroundToolbar = [
         { x: margin, y: margin, right, bottom: toolbar.y - gap },
         { x: margin, y: toolbar.y + toolbar.h + gap, right, bottom },
@@ -93,8 +94,9 @@ export function placeResultPanel({ selection, toolbar, viewport, size, margin = 
         b.rect.h - a.rect.h || a.covered - b.covered || a.distance - b.distance
     );
     let rect = candidates[0]?.rect;
-    // An oversized toolbar must not make even the close button inaccessible.
-    if (!rect || rect.h < minHeight) {
+    // Prefer any non-overlapping slot tall enough to keep controls scrollable;
+    // only overlap the toolbar when no side leaves even a minimal header height.
+    if (!rect || rect.h < minUnobstructed) {
         rect = { x: margin, w: width, y: toolbar.y > viewport.h / 2 ? margin : bottom - minHeight, h: minHeight };
     }
     return { left: rect.x, top: rect.y, width, maxHeight: rect.h };

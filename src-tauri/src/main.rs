@@ -116,12 +116,13 @@ fn main() {
             // Register Global Shortcut
             match register_shortcut("all") {
                 Ok(()) => {}
-                Err(e) => Notification::new(app.config().tauri.bundle.identifier.clone())
-                    .title("Failed to register global shortcut")
-                    .body(&e)
-                    .icon("snapshoot")
-                    .show()
-                    .unwrap(),
+                Err(e) => {
+                    let _ = Notification::new(app.config().tauri.bundle.identifier.clone())
+                        .title("Failed to register global shortcut")
+                        .body(&e)
+                        .icon("snapshoot")
+                        .show();
+                }
             }
             if let Some(v) = get("proxy_enable") {
                 let enabled = v.as_bool().unwrap_or(false);
@@ -134,13 +135,11 @@ fn main() {
             }
             // Check Update
             check_update(app.handle());
-            if let Some(engine) = get("translate_detect_engine") {
-                if engine.as_str().unwrap() == "local" {
-                    init_lang_detect();
-                }
+            if get("translate_detect_engine").and_then(|v| v.as_str().map(str::to_owned)).as_deref() == Some("local") {
+                init_lang_detect();
             }
-            let clipboard_monitor = match get("clipboard_monitor") {
-                Some(v) => v.as_bool().unwrap(),
+            let clipboard_monitor = match get("clipboard_monitor").and_then(|v| v.as_bool()) {
+                Some(v) => v,
                 None => {
                     set("clipboard_monitor", false);
                     false

@@ -28,13 +28,16 @@ export function dockTarget(cursor, displays) {
         }, x, y));
     if (!display) return null;
 
+    const full = bounds(display);
+    const fullRight = full.x + full.width;
+    const fullBottom = full.y + full.height;
     const right = display.x + display.width;
     const bottom = display.y + display.height;
     const candidates = [
-        ['left', x - display.x, display.x - 1, y],
-        ['right', right - x, right + 1, y],
-        ['top', y - display.y, x, display.y - 1],
-        ['bottom', bottom - y, x, bottom + 1],
+        ['left', x - display.x, full.x - 1, y],
+        ['right', right - x, fullRight + 1, y],
+        ['top', y - display.y, x, full.y - 1],
+        ['bottom', bottom - y, x, fullBottom + 1],
     ];
     candidates.sort((a, b) => a[1] - b[1]);
     const [edge, distance, acrossX, acrossY] = candidates[0];

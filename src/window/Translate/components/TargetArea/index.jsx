@@ -16,7 +16,6 @@ import { BaseDirectory, readTextFile } from '@tauri-apps/api/fs';
 import { sendNotification } from '@tauri-apps/api/notification';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { writeText } from '@tauri-apps/api/clipboard';
-import PulseLoader from 'react-spinners/PulseLoader';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
@@ -461,16 +460,17 @@ export default function TargetArea(props) {
                             })}
                         </DropdownMenu>
                     </Dropdown>
-                    <PulseLoader
-                        loading={isLoading}
-                        color='var(--snap-muted)'
-                        size={8}
-                        cssOverride={{
-                            display: 'inline-block',
-                            margin: 'auto',
-                            marginLeft: '20px',
-                        }}
-                    />
+                    {isLoading && (
+                        <span
+                            role='status'
+                            aria-label='loading'
+                            className='inline-flex items-center gap-1 my-auto ml-[20px]'
+                        >
+                            <span className='h-2 w-2 rounded-full bg-[var(--snap-muted)] animate-pulse' />
+                            <span className='h-2 w-2 rounded-full bg-[var(--snap-muted)] animate-pulse [animation-delay:150ms]' />
+                            <span className='h-2 w-2 rounded-full bg-[var(--snap-muted)] animate-pulse [animation-delay:300ms]' />
+                        </span>
+                    )}
                 </div>
                 {/* content collapse */}
                 <div className='flex'>

@@ -1,6 +1,6 @@
 import { fetch } from '@tauri-apps/api/http';
 import { nanoid } from 'nanoid';
-import md5 from 'md5';
+import md5 from '../../../utils/md5';
 
 export async function translate(text, from, to, options = {}) {
     const { config } = options;

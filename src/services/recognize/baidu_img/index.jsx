@@ -1,7 +1,7 @@
 import { readBinaryFile, BaseDirectory } from '@tauri-apps/api/fs';
 import { fetch, Body } from '@tauri-apps/api/http';
 import { nanoid } from 'nanoid';
-import md5 from 'md5';
+import md5 from '../../../utils/md5';
 
 export async function recognize(base64, language, options = {}) {
     const { config } = options;

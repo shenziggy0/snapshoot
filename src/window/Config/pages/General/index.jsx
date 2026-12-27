@@ -12,14 +12,12 @@ import { Dropdown } from '@nextui-org/react';
 import { info } from 'tauri-plugin-log-api';
 import { Button } from '@nextui-org/react';
 import { Switch } from '@nextui-org/react';
-import 'flag-icons/css/flag-icons.min.css';
 import { Input } from '@nextui-org/react';
 import { Card } from '@nextui-org/react';
 import { invoke } from '@tauri-apps/api';
 import { store, saveAppTheme } from '../../../../utils/store';
 
 import { useConfig } from '../../../../hooks/useConfig';
-import { LanguageFlag } from '../../../../utils/language';
 import { useToastStyle } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
 
@@ -76,23 +74,17 @@ export default function General() {
         zh_cn: '简体中文',
         zh_tw: '繁體中文',
         en: 'English',
-        ja: '日本語',
-        ko: '한국어',
-        fr: 'Français',
-        es: 'Español',
-        ru: 'Русский',
-        de: 'Deutsch',
-        it: 'Italiano',
-        tr: 'Türkçe',
-        pt_pt: 'Português',
-        pt_br: 'Português (Brasil)',
-        nb_no: 'Norsk Bokmål',
-        nn_no: 'Norsk Nynorsk',
-        fa: 'فارسی',
-        uk: 'Українська',
-        ar: 'العربية',
-        he: 'עִבְרִית',
     };
+    const languageBadge = {
+        zh_cn: '简',
+        zh_tw: '繁',
+        en: 'EN',
+    };
+    const renderLangBadge = (code) => (
+        <span className='inline-flex h-5 min-w-[24px] items-center justify-center rounded bg-default-100 px-1 text-[11px] font-semibold text-default-700'>
+            {languageBadge[code] ?? languageBadge.en}
+        </span>
+    );
 
     useEffect(() => {
         invoke('plugin:autostart|is_enabled').then((v) => {
@@ -196,9 +188,9 @@ export default function General() {
                                 <DropdownTrigger>
                                     <Button
                                         variant='bordered'
-                                        startContent={<span className={`fi fi-${LanguageFlag[appLanguage]}`} />}
+                                        startContent={renderLangBadge(appLanguage)}
                                     >
-                                        {languageName[appLanguage]}
+                                        {languageName[appLanguage] ?? languageName.en}
                                     </Button>
                                 </DropdownTrigger>
                                 <DropdownMenu
@@ -213,117 +205,21 @@ export default function General() {
                                 >
                                     <DropdownItem
                                         key='zh_cn'
-                                        startContent={<span className={`fi fi-${LanguageFlag.zh_cn}`} />}
+                                        startContent={renderLangBadge('zh_cn')}
                                     >
                                         简体中文
                                     </DropdownItem>
                                     <DropdownItem
                                         key='zh_tw'
-                                        startContent={<span className={`fi fi-${LanguageFlag.zh_cn}`} />}
+                                        startContent={renderLangBadge('zh_tw')}
                                     >
                                         繁體中文
                                     </DropdownItem>
                                     <DropdownItem
                                         key='en'
-                                        startContent={<span className={`fi fi-${LanguageFlag.en}`} />}
+                                        startContent={renderLangBadge('en')}
                                     >
                                         English
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ja'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ja}`} />}
-                                    >
-                                        日本語
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ko'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ko}`} />}
-                                    >
-                                        한국어
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='fr'
-                                        startContent={<span className={`fi fi-${LanguageFlag.fr}`} />}
-                                    >
-                                        Français
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='de'
-                                        startContent={<span className={`fi fi-${LanguageFlag.de}`} />}
-                                    >
-                                        Deutsch
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='es'
-                                        startContent={<span className={`fi fi-${LanguageFlag.es}`} />}
-                                    >
-                                        Español
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ru'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ru}`} />}
-                                    >
-                                        Русский
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='it'
-                                        startContent={<span className={`fi fi-${LanguageFlag.it}`} />}
-                                    >
-                                        Italiano
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='tr'
-                                        startContent={<span className={`fi fi-${LanguageFlag.tr}`} />}
-                                    >
-                                        Türkçe
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='pt_pt'
-                                        startContent={<span className={`fi fi-${LanguageFlag.pt_pt}`} />}
-                                    >
-                                        Português
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='pt_br'
-                                        startContent={<span className={`fi fi-${LanguageFlag.pt_br}`} />}
-                                    >
-                                        Português (Brasil)
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='nb_no'
-                                        startContent={<span className={`fi fi-${LanguageFlag.nb_no}`} />}
-                                    >
-                                        Norsk Bokmål
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='nn_no'
-                                        startContent={<span className={`fi fi-${LanguageFlag.nn_no}`} />}
-                                    >
-                                        Norsk Nynorsk
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='fa'
-                                        startContent={<span className={`fi fi-${LanguageFlag.fa}`} />}
-                                    >
-                                        فارسی
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='uk'
-                                        startContent={<span className={`fi fi-${LanguageFlag.uk}`} />}
-                                    >
-                                        Українська
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ar'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ar}`} />}
-                                    >
-                                        العربية
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='he'
-                                        startContent={<span className={`fi fi-${LanguageFlag.he}`} />}
-                                    >
-                                        עִבְרִית
                                     </DropdownItem>
                                 </DropdownMenu>
                             </Dropdown>

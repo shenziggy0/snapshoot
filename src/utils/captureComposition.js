@@ -32,13 +32,34 @@ export function planComposition(kind, images, scale = 1) {
 // Compare at native size. Only tutorial exports may shrink to fit the canvas.
 export function previewComposition(kind, images) {
     const invalid = { width: 0, height: 0, frames: [], percent: 100 };
-    for (let percent = 100; percent > 0; percent--) {
+    const tryPercent = (percent) => {
         try {
-            const plan = planComposition(kind, images, percent / 100);
-            return { ...plan, percent, error: '' };
+            return { plan: planComposition(kind, images, percent / 100), error: '' };
         } catch (error) {
-            if (kind !== 'tutorial' || error.message !== 'recent.output_too_large') return { ...invalid, error: error.message };
+            return { plan: null, error: error.message };
+        }
+    };
+
+    const full = tryPercent(100);
+    if (full.plan) return { ...full.plan, percent: 100, error: '' };
+    if (kind !== 'tutorial' || full.error !== 'recent.output_too_large') {
+        return { ...invalid, error: full.error };
+    }
+
+    let lo = 1;
+    let hi = 99;
+    let best = null;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const attempt = tryPercent(mid);
+        if (attempt.plan) {
+            best = { ...attempt.plan, percent: mid, error: '' };
+            lo = mid + 1;
+        } else if (attempt.error === 'recent.output_too_large') {
+            hi = mid - 1;
+        } else {
+            return { ...invalid, error: attempt.error };
         }
     }
-    return { ...invalid, error: 'recent.output_too_large' };
+    return best ?? { ...invalid, error: 'recent.output_too_large' };
 }

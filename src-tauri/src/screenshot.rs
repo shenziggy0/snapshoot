@@ -10,8 +10,14 @@ use tauri::Manager;
 
 static RECORD_TARGET: Mutex<Option<CaptureTarget>> = Mutex::new(None);
 
+fn lock_or_recover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub(crate) fn record_capture_target() -> Option<CaptureTarget> {
-    RECORD_TARGET.lock().unwrap().clone()
+    lock_or_recover(&RECORD_TARGET).clone()
 }
 
 static INTENT: Mutex<String> = Mutex::new(String::new());
@@ -22,17 +28,17 @@ pub fn prepare_screen_capture(intent: &str) {
     if crate::screen_record::is_active() {
         return;
     }
-    *INTENT.lock().unwrap() = intent.to_string();
-    EDIT_IMAGE.lock().unwrap().clear();
-    *PREFILLED_SELECTION.lock().unwrap() = None;
-    *RECORD_TARGET.lock().unwrap() = None;
+    *lock_or_recover(&INTENT) = intent.to_string();
+    lock_or_recover(&EDIT_IMAGE).clear();
+    *lock_or_recover(&PREFILLED_SELECTION) = None;
+    *lock_or_recover(&RECORD_TARGET) = None;
 }
 
 pub fn prepare_edit_image(path: &std::path::Path) {
-    *INTENT.lock().unwrap() = "edit".to_string();
-    *EDIT_IMAGE.lock().unwrap() = path.to_string_lossy().to_string();
-    *PREFILLED_SELECTION.lock().unwrap() = None;
-    *RECORD_TARGET.lock().unwrap() = None;
+    *lock_or_recover(&INTENT) = "edit".to_string();
+    *lock_or_recover(&EDIT_IMAGE) = path.to_string_lossy().to_string();
+    *lock_or_recover(&PREFILLED_SELECTION) = None;
+    *lock_or_recover(&RECORD_TARGET) = None;
 }
 
 fn full_screenshot_path() -> std::path::PathBuf {
@@ -363,7 +369,7 @@ pub(crate) fn capture_overlay_region(region: Option<SavedCaptureRegion>, request
         None => capture_target_at_mouse()?,
     };
     // Sample the original window stack before the PNG encoder or overlay can change it.
-    let source = if INTENT.lock().unwrap().as_str() == "annotate" {
+    let source = if lock_or_recover(&INTENT).as_str() == "annotate" {
         crate::capture_source::snapshot(request_id, &target)
     } else { None };
     let path = full_screenshot_path();
@@ -379,12 +385,12 @@ pub(crate) fn capture_overlay_region(region: Option<SavedCaptureRegion>, request
         if image::image_dimensions(&path).ok() != Some((target.width, target.height)) {
             return Err("quick_access.recapture_unavailable".into());
         }
-        *PREFILLED_SELECTION.lock().unwrap() = Some(saved.pixels);
+        *lock_or_recover(&PREFILLED_SELECTION) = Some(saved.pixels);
     }
     if let Some(snapshot) = source {
         crate::capture_source::attach(request_id, snapshot);
     }
-    *RECORD_TARGET.lock().unwrap() = Some(target);
+    *lock_or_recover(&RECORD_TARGET) = Some(target);
     Ok(())
 }
 
@@ -457,8 +463,9 @@ pub(crate) fn rgba_spread(rgba: &[u8], width: u32, height: u32) -> u8 {
 
 pub fn report_capture_failure(detail: &str) {
     warn!("screen capture failed: {detail}");
-    let app = APP.get().unwrap();
-    let parent = app.get_window("config").or_else(|| app.get_window("main"));
+    let parent = APP
+        .get()
+        .and_then(|app| app.get_window("config").or_else(|| app.get_window("main")));
     let text = if detail == "quick_access.recapture_unavailable" {
         "显示器或缩放已变化，请重新框选截图。".to_string()
     } else if cfg!(target_os = "macos") {
@@ -478,7 +485,7 @@ pub fn report_capture_failure(detail: &str) {
 pub fn screenshot_boot() -> OverlayBoot {
     let (request_id, ready) = crate::window::overlay_boot_state();
     let intent = {
-        let current = INTENT.lock().unwrap().clone();
+        let current = lock_or_recover(&INTENT).clone();
         if current.is_empty() {
             "annotate".to_string()
         } else {
@@ -497,7 +504,7 @@ pub fn screenshot_boot() -> OverlayBoot {
         };
     }
 
-    let edit = EDIT_IMAGE.lock().unwrap().clone();
+    let edit = lock_or_recover(&EDIT_IMAGE).clone();
     let path = if edit.is_empty() {
         full_screenshot_path()
     } else {
@@ -515,7 +522,7 @@ pub fn screenshot_boot() -> OverlayBoot {
         image_path: error.is_none().then(|| path.to_string_lossy().to_string()),
         error,
         display: record_capture_target().and_then(|target| target.display()),
-        selection: *PREFILLED_SELECTION.lock().unwrap(),
+        selection: *lock_or_recover(&PREFILLED_SELECTION),
     }
 }
 

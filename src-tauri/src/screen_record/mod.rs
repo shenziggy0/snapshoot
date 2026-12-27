@@ -194,11 +194,17 @@ pub struct ScreenRecordManager {
     closing: AtomicBool,
 }
 
+fn lock_or_recover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn is_active() -> bool {
     APP.get()
         .map(|app| {
             let manager = app.state::<ScreenRecordManager>();
-            manager.closing.load(Ordering::SeqCst) || manager.active.lock().unwrap().is_some()
+            manager.closing.load(Ordering::SeqCst) || lock_or_recover(&manager.active).is_some()
         })
         .unwrap_or(false)
 }
@@ -269,7 +275,7 @@ pub(crate) fn validate_audio_sources() -> Result<(), String> {
 
 impl ScreenRecordManager {
     fn start(&self, region: CaptureRegion) -> Result<(u64, RecordStatus), String> {
-        let mut active = self.active.lock().unwrap();
+        let mut active = lock_or_recover(&self.active);
         if self.closing.load(Ordering::SeqCst)
             || active.is_some()
             || crate::long_screenshot::is_active()
@@ -349,7 +355,7 @@ impl ScreenRecordManager {
                 let status = recorder.status();
                 let id = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
                 *active = Some(recorder);
-                *self.last.lock().unwrap() = None;
+                *lock_or_recover(&self.last) = None;
                 if let Some(window) = APP.get().and_then(|app| app.get_window("record_result")) {
                     let _ = window.close();
                 }
@@ -366,16 +372,14 @@ impl ScreenRecordManager {
     }
 
     fn status(&self) -> Result<RecordStatus, String> {
-        self.active
-            .lock()
-            .unwrap()
+        lock_or_recover(&self.active)
             .as_ref()
             .map(|r| r.status())
             .ok_or_else(|| "screen_record.not_running".into())
     }
 
     fn pause(&self, paused: bool) -> Result<RecordStatus, String> {
-        let mut active = self.active.lock().unwrap();
+        let mut active = lock_or_recover(&self.active);
         let recorder = active.as_mut().ok_or("screen_record.not_running")?;
         if paused {
             recorder.pause()?;
@@ -386,7 +390,7 @@ impl ScreenRecordManager {
     }
 
     fn stop(&self) -> Result<RecordResult, String> {
-        let mut active = self.active.lock().unwrap();
+        let mut active = lock_or_recover(&self.active);
         let recorder = active.as_mut().ok_or("screen_record.not_running")?;
         let id = self.generation.load(Ordering::SeqCst);
         let result = recorder.stop();
@@ -413,7 +417,7 @@ impl ScreenRecordManager {
         result.clipboard_copied = clipboard_ok;
         self.history_save_failed
             .store(history::add(&result).is_err(), Ordering::SeqCst);
-        *self.last.lock().unwrap() = Some(SavedRecording {
+        *lock_or_recover(&self.last) = Some(SavedRecording {
             id,
             result: result.clone(),
         });
@@ -426,7 +430,7 @@ impl ScreenRecordManager {
     }
 
     fn cancel_generation(&self, generation: u64) -> Result<(), String> {
-        let mut active = self.active.lock().unwrap();
+        let mut active = lock_or_recover(&self.active);
         if generation != self.generation.load(Ordering::SeqCst) {
             return Ok(());
         }
@@ -537,7 +541,7 @@ pub fn screen_record_cancel(
 pub fn screen_record_last_result(
     manager: State<'_, ScreenRecordManager>,
 ) -> Option<SavedRecording> {
-    manager.last.lock().unwrap().clone()
+    lock_or_recover(&manager.last).clone()
 }
 
 #[tauri::command]
@@ -549,7 +553,7 @@ pub fn screen_record_reveal_last(
     manager: State<'_, ScreenRecordManager>,
     id: u64,
 ) -> Result<(), String> {
-    let last = manager.last.lock().unwrap();
+    let last = lock_or_recover(&manager.last);
     let result = matching_recording(&last, id)?;
     platform::reveal(std::path::Path::new(&result.path))
 }
@@ -558,7 +562,7 @@ pub fn screen_record_open_last(
     manager: State<'_, ScreenRecordManager>,
     id: u64,
 ) -> Result<(), String> {
-    let last = manager.last.lock().unwrap();
+    let last = lock_or_recover(&manager.last);
     let result = matching_recording(&last, id)?;
     let path = std::path::absolute(&result.path).map_err(|_| "record_history.open_failed")?;
     if !path.is_file() {
@@ -574,7 +578,7 @@ pub fn screen_record_delete_last(
     manager: State<'_, ScreenRecordManager>,
     id: u64,
 ) -> Result<(), String> {
-    let path = delete_recording(&mut manager.last.lock().unwrap(), id)?;
+    let path = delete_recording(&mut lock_or_recover(&manager.last), id)?;
     let _ = history::forget_file(&path);
     if let Some(app) = APP.get() {
         let _ = app.emit_all("record-history-changed", ());

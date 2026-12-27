@@ -1,7 +1,6 @@
 import { fetch, Body } from '@tauri-apps/api/http';
 import { invoke } from '@tauri-apps/api';
 import { store } from './store';
-import { v4 as uuidv4 } from 'uuid';
 
 // https://fanyi-api.baidu.com/product/113
 async function baidu_detect(text) {
@@ -215,7 +214,7 @@ async function yandex_detect(text) {
     let res = await fetch('https://translate.yandex.net/api/v1/tr.json/detect', {
         method: 'GET',
         query: {
-            id: uuidv4().replaceAll('-', '') + '-0-0',
+            id: crypto.randomUUID().replaceAll('-', '') + '-0-0',
             srv: 'android',
             text: text,
         },

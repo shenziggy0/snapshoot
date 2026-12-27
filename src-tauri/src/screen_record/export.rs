@@ -83,7 +83,12 @@ pub fn recording_export(
     to: u64,
     destination: Option<String>,
 ) -> Result<String, String> {
-    let result = matching_recording(&manager.last.lock().unwrap(), id)?.clone();
+    let last = manager
+        .last
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let result = matching_recording(&last, id)?.clone();
+    drop(last);
     let source = Path::new(&result.path);
     if !source.is_file() {
         return Err("record_history.file_missing".into());

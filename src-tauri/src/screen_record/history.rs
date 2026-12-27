@@ -156,9 +156,14 @@ pub fn recording_rename(
     id: u64,
     stem: String,
 ) -> Result<String, String> {
-    let mut last = manager.last.lock().unwrap();
+    let mut last = manager
+        .last
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let source = &super::matching_recording(&last, id)?.path;
-    let _guard = ACCESS.lock().unwrap();
+    let _guard = ACCESS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let path = rename_from(&index_path()?, Path::new(source), &stem)?;
     let result = &mut last.as_mut().unwrap().result;
     result.path = path.clone();
@@ -175,18 +180,24 @@ fn index_error(error: io::Error) -> String {
 }
 
 pub(super) fn add(result: &RecordResult) -> Result<(), String> {
-    let _guard = ACCESS.lock().unwrap();
+    let _guard = ACCESS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     add_to(&index_path()?, result).map_err(index_error)
 }
 
 pub(super) fn forget_file(path: &str) -> Result<(), String> {
-    let _guard = ACCESS.lock().unwrap();
+    let _guard = ACCESS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     forget_from(&index_path()?, |entry| entry.path == path).map_err(index_error)
 }
 
 #[tauri::command(async)]
 pub fn record_history_list() -> Result<Vec<RecordingStatus>, String> {
-    let _guard = ACCESS.lock().unwrap();
+    let _guard = ACCESS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     Ok(read(&index_path()?)
         .map_err(index_error)?
         .into_iter()
@@ -204,7 +215,9 @@ pub fn record_history_action(
     action: String,
 ) -> Result<(), String> {
     let index = index_path()?;
-    let guard = ACCESS.lock().unwrap();
+    let guard = ACCESS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if action == "forget" {
         return forget_from(&index, |record| record.id == id).map_err(index_error);
     }

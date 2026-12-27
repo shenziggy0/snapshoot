@@ -139,9 +139,11 @@ jobs:
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
               with:
-                  version: 9
+                  version: 12
             - name: Install Dependencies
               run: pnpm install --frozen-lockfile
+            - name: 检查类型与未声明标识
+              run: pnpm typecheck
             - name: 检查截图、编辑与备份逻辑
               run: pnpm test
             - name: 运行 Rust 工作区测试
@@ -191,9 +193,11 @@ jobs:
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
               with:
-                  version: 9
+                  version: 12
             - name: Install Dependencies
               run: pnpm install --frozen-lockfile
+            - name: 检查类型与未声明标识
+              run: pnpm typecheck
             - name: 检查截图、编辑与备份逻辑
               run: pnpm test
             - name: 运行 Rust 工作区测试

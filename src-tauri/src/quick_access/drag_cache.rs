@@ -140,12 +140,18 @@ fn expire(copies: &mut Vec<CopyRecord>, keep: impl Fn(&CopyRecord) -> bool) {
     });
 }
 
+fn lock_copies() -> std::sync::MutexGuard<'static, Vec<CopyRecord>> {
+    COPIES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub(super) fn cancel(path: &Path) {
-    expire(&mut COPIES.lock().unwrap(), |record| record.path != path);
+    expire(&mut lock_copies(), |record| record.path != path);
 }
 
 pub(crate) fn on_exit() {
-    expire(&mut COPIES.lock().unwrap(), |_| false);
+    expire(&mut lock_copies(), |_| false);
 }
 
 pub(super) fn stage(base: &Path, item: &CaptureHistoryItem) -> io::Result<PathBuf> {
@@ -182,7 +188,7 @@ pub(super) fn stage(base: &Path, item: &CaptureHistoryItem) -> io::Result<PathBu
         let _ = remove_owned(&record);
         return Err(error);
     }
-    let mut copies = COPIES.lock().unwrap();
+    let mut copies = lock_copies();
     expire(&mut copies, |old| {
         old.created.elapsed() < Duration::from_secs(3600)
     });

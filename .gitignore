@@ -31,3 +31,10 @@ smoke-artifacts
 
 # 个人学习清单
 ik.md
+
+# AI 工具会话缓存
+.omc/
+.workbuddy/
+
+# 本地调研资料
+research_notes/

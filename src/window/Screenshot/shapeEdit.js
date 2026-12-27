@@ -42,9 +42,9 @@ export function hitShape(shapes, point, measureText) {
 
 export function movedShape(shape, dx, dy) {
     const move = (p) => ({ x: p.x + dx, y: p.y + dy });
-    if (shape.points) return { ...shape, points: shape.points.map(move) };
+    if (shape.points?.length) return { ...shape, points: shape.points.map(move) };
     const next = { ...shape, ...move(shape) };
-    if (shape.x2 != null) {
+    if (shape.x2 != null && shape.y2 != null) {
         next.x2 += dx;
         next.y2 += dy;
     }
@@ -56,6 +56,10 @@ export function applyChange(shapes, change, reverse = false) {
     const next = shapes.slice();
     const from = reverse ? change.after : change.before;
     const to = reverse ? change.before : change.after;
+    const maxIndex = from ? shapes.length - 1 : shapes.length;
+    if (!Number.isInteger(change.index) || change.index < 0 || change.index > maxIndex) {
+        return next;
+    }
     next.splice(change.index, from ? 1 : 0, ...(to ? [to] : []));
     return next;
 }

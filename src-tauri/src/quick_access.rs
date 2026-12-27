@@ -326,7 +326,11 @@ fn repair_thumbnail(dir: &Path, thumb: &Path, image: &image::DynamicImage) -> io
         }) {
             return Ok(bytes.len() as u64);
         }
-        let prefix = format!("damaged-{}-", thumb.file_stem().unwrap().to_string_lossy());
+        let stem = thumb
+            .file_stem()
+            .map(|name| name.to_string_lossy())
+            .unwrap_or_else(|| std::borrow::Cow::Borrowed("thumb"));
+        let prefix = format!("damaged-{stem}-");
         save_evidence(dir, &prefix, ".bin", &bytes)?;
     }
     // Replace the directory entry atomically, never write through an existing link.
@@ -356,7 +360,10 @@ fn repair_index(dir: &Path) -> Result<usize, String> {
     };
     let mut items = Vec::new();
     for (path, existing) in candidates {
-        let id = path.file_stem().unwrap().to_string_lossy().to_string();
+        let Some(stem) = path.file_stem() else {
+            continue;
+        };
+        let id = stem.to_string_lossy().to_string();
         let Some(created_at) = capture_time(&id) else {
             continue;
         };

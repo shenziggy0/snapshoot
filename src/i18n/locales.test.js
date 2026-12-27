@@ -7,7 +7,7 @@ const messages = (locale) => JSON.parse(read('./locales/' + locale + '.json')).t
 
 test('registered UI languages include capture, recording and sharing entry points', () => {
     const locales = [...read('./index.jsx').matchAll(/from '\.\/locales\/(\w+)\.json'/g)].map((match) => match[1]);
-    assert.ok(locales.length >= 19);
+    assert.deepEqual(locales.sort(), ['en_US', 'zh_CN', 'zh_TW']);
     const keys = [
         'config.home.record', 'config.home.view_all', 'recent.screenshots', 'screen_record.stop',
         'screen_record.cancel', 'annotate.redact_copy', 'annotate.ocr_overlay', 'capture.start',

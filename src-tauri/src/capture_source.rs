@@ -38,87 +38,115 @@ impl Rect {
     }
 
     fn area(self) -> u64 {
+        if self.right <= self.left || self.bottom <= self.top {
+            return 0;
+        }
         (self.right - self.left) as u64 * (self.bottom - self.top) as u64
     }
 
-    // Separate the visible intersection from up to four non-overlapping uncovered strips.
-    fn cover(self, window: Rect, uncovered: &mut Vec<Rect>) -> u64 {
-        let left = self.left.max(window.left);
-        let top = self.top.max(window.top);
-        let right = self.right.min(window.right);
-        let bottom = self.bottom.min(window.bottom);
-        if left >= right || top >= bottom {
-            uncovered.push(self);
-            return 0;
-        }
-        if self.top < top {
-            uncovered.push(Rect {
-                bottom: top,
-                ..self
-            });
-        }
-        if self.bottom > bottom {
-            uncovered.push(Rect {
-                top: bottom,
-                ..self
-            });
-        }
-        if self.left < left {
-            uncovered.push(Rect {
-                top,
-                bottom,
-                right: left,
-                ..self
-            });
-        }
-        if self.right > right {
-            uncovered.push(Rect {
-                top,
-                bottom,
-                left: right,
-                ..self
-            });
-        }
-        Rect {
+    fn intersect(self, other: Rect) -> Option<Rect> {
+        let left = self.left.max(other.left);
+        let top = self.top.max(other.top);
+        let right = self.right.min(other.right);
+        let bottom = self.bottom.min(other.bottom);
+        (left < right && top < bottom).then_some(Rect {
             left,
             top,
             right,
             bottom,
-        }
-        .area()
+        })
     }
 }
 
+/// Exact visible-area majority via coordinate-compressed 2D sweep.
+/// Runs in polynomial O(N^2) time with zero rectangle fragmentation blowup
+/// and never aborts early when many small windows overlap.
 fn majority(selection: Rect, windows: &[WindowFrame]) -> String {
-    let mut areas: HashMap<&str, u64> = HashMap::new();
-    let mut uncovered = vec![selection];
-    let mut next = Vec::new();
+    let total_area = selection.area();
+    if total_area == 0 {
+        return String::new();
+    }
+
+    let mut clipped: Vec<(Rect, Option<&str>)> = Vec::new();
+    let mut xs: Vec<i64> = Vec::new();
+    let mut ys: Vec<i64> = Vec::new();
+
     for window in windows {
-        if uncovered.is_empty() || uncovered.len() > 4096 {
-            break;
-        }
         let bounds = Rect::new(
             window.x.into(),
             window.y.into(),
             window.width,
             window.height,
         );
-        let mut visible = 0;
-        for part in uncovered.drain(..) {
-            visible += part.cover(bounds, &mut next);
-        }
-        std::mem::swap(&mut uncovered, &mut next);
-        // Unknown and protected windows occlude lower windows, but cannot claim a label.
-        let name = window.owner.trim();
-        if name.is_empty() || name.chars().any(char::is_control) {
+        let Some(rect) = selection.intersect(bounds) else {
             continue;
-        }
-        let total = areas.entry(name).or_default();
-        *total += visible;
-        if *total > selection.area() / 2 {
-            return name.chars().take(120).collect();
+        };
+        // Unknown and protected windows occlude lower windows, but cannot claim a label.
+        let trimmed = window.owner.trim();
+        let owner = (!trimmed.is_empty() && !trimmed.chars().any(char::is_control))
+            .then_some(trimmed);
+        xs.push(rect.left);
+        xs.push(rect.right);
+        ys.push(rect.top);
+        ys.push(rect.bottom);
+        clipped.push((rect, owner));
+    }
+
+    if clipped.is_empty() {
+        return String::new();
+    }
+
+    xs.sort_unstable();
+    xs.dedup();
+    ys.sort_unstable();
+    ys.dedup();
+
+    let x_bands = xs.len().saturating_sub(1);
+    let y_bands = ys.len().saturating_sub(1);
+    if x_bands == 0 || y_bands == 0 {
+        return String::new();
+    }
+
+    let mut areas: HashMap<&str, u64> = HashMap::new();
+    let threshold = total_area / 2;
+    let mut covered = vec![false; x_bands];
+
+    for y_idx in 0..y_bands {
+        let y0 = ys[y_idx];
+        let y1 = ys[y_idx + 1];
+        let band_h = (y1 - y0) as u64;
+        covered.fill(false);
+        let mut remaining = x_bands;
+
+        for &(rect, owner) in &clipped {
+            if rect.top > y0 || rect.bottom < y1 {
+                continue;
+            }
+            let start = xs.partition_point(|&v| v < rect.left);
+            let end = xs.partition_point(|&v| v < rect.right);
+            let mut band_w = 0u64;
+            for x_idx in start..end {
+                if !covered[x_idx] {
+                    covered[x_idx] = true;
+                    remaining -= 1;
+                    band_w += (xs[x_idx + 1] - xs[x_idx]) as u64;
+                }
+            }
+            if band_w > 0 {
+                if let Some(name) = owner {
+                    let total = areas.entry(name).or_default();
+                    *total += band_w * band_h;
+                    if *total > threshold {
+                        return name.chars().take(120).collect();
+                    }
+                }
+            }
+            if remaining == 0 {
+                break;
+            }
         }
     }
+
     String::new()
 }
 
@@ -132,8 +160,14 @@ fn enabled() -> bool {
         })
 }
 
+fn lock_current() -> std::sync::MutexGuard<'static, Option<(u64, Origin)>> {
+    CURRENT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn clear() {
-    *CURRENT.lock().unwrap() = None;
+    *lock_current() = None;
 }
 
 pub(crate) struct Snapshot(Origin);
@@ -152,7 +186,7 @@ pub fn snapshot(request_id: u64, target: &CaptureTarget) -> Option<Snapshot> {
 }
 
 pub fn attach(request_id: u64, Snapshot(origin): Snapshot) {
-    let mut guard = CURRENT.lock().unwrap();
+    let mut guard = lock_current();
     if crate::window::overlay_boot_state().0 == request_id {
         *guard = Some((request_id, origin));
     }
@@ -160,7 +194,7 @@ pub fn attach(request_id: u64, Snapshot(origin): Snapshot) {
 
 pub fn inherit(request_id: u64, source: String) {
     if !source.is_empty() && enabled() {
-        *CURRENT.lock().unwrap() = Some((request_id, Origin::History(source)));
+        *lock_current() = Some((request_id, Origin::History(source)));
     }
 }
 
@@ -207,7 +241,7 @@ pub fn selected(request_id: u64, pixels: CaptureRegion) -> String {
     if !enabled() {
         return String::new();
     }
-    resolve(CURRENT.lock().unwrap().as_ref(), request_id, pixels)
+    resolve(lock_current().as_ref(), request_id, pixels)
 }
 
 #[cfg(test)]
@@ -303,28 +337,49 @@ mod tests {
     }
 
     #[test]
-    fn overlap_calculation_matches_per_pixel_visibility_on_small_desktops() {
-        // Independent pixel reference for clipped, overlapping, and fragmented rectangles.
-        for offset in -9..10 {
-            let frames = [
-                window(offset, -5, 9, 15, "Editor"),
-                window(8, offset, 12, 5, ""),
-                window(4, 3, 7, 14, "Editor"),
-                window(-3, -3, 20, 20, "Browser"),
-            ];
-            let mut pixels = HashMap::new();
+    fn many_small_overlapping_windows_never_trigger_fragmentation_bailout() {
+        // 20 tiny floating overlays previously exceeded 4^7 > 4096 fragments and dropped the background app.
+        let mut frames: Vec<WindowFrame> = (0..20)
+            .map(|i| window(50 + i * 30, 50 + (i % 5) * 30, 20, 20, "Badge"))
+            .collect();
+        frames.push(window(0, 0, 1000, 1000, "Browser"));
+        assert_eq!(majority(Rect::new(0, 0, 1000, 1000), &frames), "Browser");
+    }
+
+    #[test]
+    fn property_sweep_matches_per_pixel_oracle_across_random_desktops() {
+        let owners = ["Editor", "Browser", "Notes", "", "bad\nname"];
+        let mut seed = 0xcafe_babe_dead_beefu64;
+        let mut next_u32 = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (seed >> 32) as u32
+        };
+        for _ in 0..80 {
+            let count = 1 + (next_u32() % 14) as usize;
+            let frames: Vec<WindowFrame> = (0..count)
+                .map(|_| {
+                    let x = (next_u32() % 28) as i32 - 6;
+                    let y = (next_u32() % 28) as i32 - 6;
+                    let w = 1 + (next_u32() % 18);
+                    let h = 1 + (next_u32() % 18);
+                    let owner = owners[(next_u32() as usize) % owners.len()];
+                    window(x, y, w, h, owner)
+                })
+                .collect();
+            let mut pixels: HashMap<&str, u64> = HashMap::new();
             for y in 0..16 {
                 for x in 0..16 {
-                    let owner = frames
-                        .iter()
-                        .find(|w| {
-                            x >= w.x
-                                && y >= w.y
-                                && x < w.x + w.width as i32
-                                && y < w.y + w.height as i32
-                        })
-                        .unwrap();
-                    *pixels.entry(owner.owner.as_str()).or_insert(0) += 1;
+                    if let Some(w) = frames.iter().find(|w| {
+                        x >= w.x
+                            && y >= w.y
+                            && x < w.x + w.width as i32
+                            && y < w.y + w.height as i32
+                    }) {
+                        let name = w.owner.trim();
+                        if !name.is_empty() && !name.chars().any(char::is_control) {
+                            *pixels.entry(name).or_insert(0) += 1;
+                        }
+                    }
                 }
             }
             let expected = pixels

@@ -44,7 +44,7 @@ pub struct PinInfo {
 fn pins() -> std::sync::MutexGuard<'static, HashMap<String, PinMeta>> {
     PINS.get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
-        .unwrap()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn pin_texts() -> std::sync::MutexGuard<'static, HashMap<String, String>> {
@@ -283,7 +283,9 @@ fn copy_pin_file_to_cut(meta: &PinMeta) -> Result<(), String> {
 }
 
 fn notify_no_image() {
-    let app = APP.get().unwrap();
+    let Some(app) = APP.get() else {
+        return;
+    };
     let (title, body) = match get("app_language")
         .and_then(|value| value.as_str().map(|s| s.to_string()))
         .as_deref()
