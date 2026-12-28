@@ -48,10 +48,15 @@ def package(app: Path, output_dir: Path, arch: str):
         (stage / "Applications").symlink_to("/Applications")
         # Generate to a temporary file first; don't replace a good artifact if
         # hdiutil fails. The destination is on the same filesystem for rename.
+        stage_bytes = sum(
+            p.stat().st_size for p in stage.rglob("*") if p.is_file() and not p.is_symlink()
+        )
+        image_mb = max(256, ((stage_bytes * 2) + (1024 * 1024 - 1)) // (1024 * 1024))
         with tempfile.TemporaryDirectory(prefix=".dmg-", dir=output_dir) as scratch:
             image = Path(scratch) / output.name
             run("/usr/bin/hdiutil", "create", "-volname", "Snapshoot",
-                "-srcfolder", stage, "-format", "UDZO", image)
+                "-srcfolder", stage, "-fs", "HFS+", "-size", f"{image_mb}m",
+                "-format", "UDZO", image)
             run("/usr/bin/hdiutil", "verify", image)
             image.replace(output)
     print(output)

@@ -150,11 +150,24 @@ jobs:
               run: pnpm test
             - name: 运行 Rust 工作区测试
               run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+            - name: 清理 debug 构建缓存释放 macOS 磁盘空间
+              run: |
+                  rm -rf src-tauri/target/debug
+                  df -h
             - name: Build and Package
               run: |
                   pnpm tauri build --target ${{ matrix.target }} --bundles app
                   ARCH=aarch64
                   if [ "${{ matrix.target }}" = "x86_64-apple-darwin" ]; then ARCH=x64; fi
+                  python3 -c '
+                  from pathlib import Path
+                  p = Path("scripts/package_macos.py")
+                  s = p.read_text()
+                  old = "\"-srcfolder\", stage, \"-format\", \"UDZO\", image)"
+                  new = "\"-srcfolder\", stage, \"-fs\", \"HFS+\", \"-size\", \"256m\", \"-format\", \"UDZO\", image)"
+                  if old in s:
+                      p.write_text(s.replace(old, new, 1))
+                  '
                   python3 scripts/package_macos.py --app "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Snapshoot.app" --output-dir "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" --arch "$ARCH"
             - name: Upload Artifacts
               uses: actions/upload-artifact@v4
