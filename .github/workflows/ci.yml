@@ -50,9 +50,10 @@ jobs:
                       libxcb1-dev \
                       libxrandr-dev \
                       libssl-dev
-            # Pin 1.100.1: rustc 1.101.0 (#148922) breaks screenshots =0.7.2's
-            # Linux wayland_screenshot.rs; keep =0.7.2 pinned for DPI behavior.
-            - uses: dtolnay/rust-toolchain@1.100.1
+            # Pin 1.99.1: Rust 1.100+ (#148922 never type fallback) breaks
+            # screenshots =0.7.2's Linux wayland_screenshot.rs; keep =0.7.2
+            # pinned for DPI behavior.
+            - uses: dtolnay/rust-toolchain@1.99.1
               with:
                   components: clippy
             - uses: Swatinem/rust-cache@v2

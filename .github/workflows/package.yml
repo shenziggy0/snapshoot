@@ -131,8 +131,10 @@ jobs:
               uses: actions/setup-node@v4
               with:
                   node-version: 22
-            - name: Install Rust Stable
-              uses: dtolnay/rust-toolchain@stable
+            - name: Install Rust 1.99.1
+              uses: dtolnay/rust-toolchain@1.99.1
+              with:
+                  targets: ${{ matrix.target }}
             - name: install dependencies
               run: |
                   rustup target add ${{ matrix.target }}
@@ -174,7 +176,7 @@ jobs:
                 include:
                     - os: windows-latest
                       target: x86_64-pc-windows-msvc
-                      toolchain: stable-x86_64-pc-windows-msvc
+                      toolchain: 1.99.1-x86_64-pc-windows-msvc
         runs-on: ${{ matrix.platform }}
         steps:
             - uses: actions/download-artifact@v4
@@ -184,8 +186,10 @@ jobs:
               uses: actions/setup-node@v4
               with:
                   node-version: 22
-            - name: Install Rust Stable
-              uses: dtolnay/rust-toolchain@stable
+            - name: Install Rust 1.99.1
+              uses: dtolnay/rust-toolchain@1.99.1
+              with:
+                  targets: ${{ matrix.target }}
             - name: install dependencies
               run: |
                   rustup target add ${{ matrix.target }}
