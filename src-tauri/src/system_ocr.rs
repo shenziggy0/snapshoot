@@ -165,6 +165,10 @@ mod tests {
     fn macos_vision_auto_reads_mixed_chinese_and_english_fixture() {
         let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../smoke-artifacts/liquid-glass/translation.png");
+        if !fixture.is_file() {
+            // Release packaging strips smoke-artifacts/ from the staged source tarball.
+            return;
+        }
         let bytes = std::fs::read(&fixture).expect("read translation fixture");
         let layout = system_ocr_layout(general_purpose::STANDARD.encode(bytes), None)
             .expect("Vision OCR auto mode should succeed");
