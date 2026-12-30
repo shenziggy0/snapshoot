@@ -4,11 +4,11 @@ export const info = {
 };
 
 export enum Language {
-    auto = 'eng',
-    zh_cn = 'chi_sim',
-    zh_tw = 'chi_tra',
+    auto = 'chi_sim+eng',
+    zh_cn = 'chi_sim+eng',
+    zh_tw = 'chi_tra+eng',
     en = 'eng',
-    yue = 'chi_sim',
+    yue = 'chi_sim+eng',
     ja = 'jpn',
     ko = 'kor',
     fr = 'fra',

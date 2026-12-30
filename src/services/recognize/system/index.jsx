@@ -2,6 +2,7 @@ import detect from '../../../utils/lang_detect';
 import { osType } from '../../../utils/env';
 import { invoke } from '@tauri-apps/api/core';
 import { Language } from './info';
+import { stripCjkSpaces } from '../../../utils/ocr_text';
 
 const macOSLangMap = {
     auto: 'auto',
@@ -34,8 +35,21 @@ function macOSLanguage(lang) {
     return identifier;
 }
 
-export function recognizeLayout(data, lang) {
-    return invoke('system_ocr_layout', { data, lang: macOSLanguage(lang) });
+function normalizeLayout(layout) {
+    if (!layout) return layout;
+    const lines = Array.isArray(layout.lines)
+        ? layout.lines.map((line) => ({ ...line, text: stripCjkSpaces(line.text) }))
+        : [];
+    return {
+        ...layout,
+        text: stripCjkSpaces(layout.text),
+        lines,
+    };
+}
+
+export async function recognizeLayout(data, lang) {
+    const layout = await invoke('system_ocr_layout', { data, lang: macOSLanguage(lang) });
+    return normalizeLayout(layout);
 }
 
 export async function recognize(data, lang) {
@@ -94,24 +108,20 @@ export async function recognize(data, lang) {
         case 'Linux':
             result = await invoke('system_ocr', { lang: linuxLangMap[lang] });
             if (lang === Language.auto && (await detect(result)) === Language.zh_cn) {
-                result = result.replaceAll(' ', '');
-            } else {
-                if (lang === Language.zh_cn || lang === Language.zh_tw) {
-                    result = result.replaceAll(' ', '');
-                }
+                result = stripCjkSpaces(result);
+            } else if (lang === Language.zh_cn || lang === Language.zh_tw) {
+                result = stripCjkSpaces(result);
             }
             return result.trim();
         case 'Darwin':
             if (data) return (await recognizeLayout(data, lang)).text.trim();
-            return (await invoke('system_ocr', { lang: macOSLanguage(lang) })).trim();
+            return stripCjkSpaces(await invoke('system_ocr', { lang: macOSLanguage(lang) }));
         case 'Windows_NT':
             result = await invoke('system_ocr', { lang: windowsLangMap[lang], data });
             if (lang === Language.auto && (await detect(result)) === Language.zh_cn) {
-                result = result.replaceAll(' ', '');
-            } else {
-                if (lang === Language.zh_cn || lang === Language.zh_tw || lang === Language.ja) {
-                    result = result.replaceAll(' ', '');
-                }
+                result = stripCjkSpaces(result);
+            } else if (lang === Language.zh_cn || lang === Language.zh_tw || lang === Language.ja) {
+                result = stripCjkSpaces(result);
             }
             return result.trim();
     }

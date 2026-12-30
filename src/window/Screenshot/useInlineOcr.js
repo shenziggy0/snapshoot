@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import toast from 'react-hot-toast';
-import { recognizeOnce } from '../../utils/recognizeOnce';
+import { recognizeOnce, recognizeOnceWithLayout } from '../../utils/recognizeOnce';
 import { translateOnce } from '../../utils/translate_once';
+import { layoutToTranslateText } from '../../utils/ocr_text';
 
 export function useInlineOcr({
     t,
@@ -63,11 +63,13 @@ export function useInlineOcr({
                 publishResult({ status: text ? 'ready' : 'empty', text });
                 return;
             }
-            const layout = await invoke('system_ocr_layout', { data });
+            const { text: recognizedText, layout } = await recognizeOnceWithLayout(data);
             if (request !== inlineRequestRef.current) return;
-            const original = (layout.lines || []).map((line) => line.text).join('\n').trim();
+            const original = layout?.lines?.length
+                ? layoutToTranslateText(layout)
+                : recognizedText.trim();
             if (!original) {
-                const text = (layout.barcodes || []).map((barcode) => barcode.text).join('\n').trim();
+                const text = (layout?.barcodes || []).map((barcode) => barcode.text).join('\n').trim();
                 publishResult({ status: text ? 'ready' : 'empty', text });
                 return;
             }

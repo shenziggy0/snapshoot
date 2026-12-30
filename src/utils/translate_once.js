@@ -1,15 +1,40 @@
+import { invoke } from '@tauri-apps/api/core';
 import { getServiceName, whetherPluginService } from './service_instance';
 import { store } from './store';
+import { guessDominantLanguage, resolveTargetLanguage } from './ocr_text';
 
 const modules = import.meta.glob('../services/translate/*/index.jsx');
+
+async function detectLocalLanguage(source) {
+    const guessed = guessDominantLanguage(source);
+    if (guessed !== 'auto') {
+        return guessed;
+    }
+    try {
+        const local = await invoke('lang_detect', { text: source });
+        return typeof local === 'string' && local ? local : 'auto';
+    } catch {
+        return 'auto';
+    }
+}
 
 export async function translateOnce(text, targetOverride) {
     const source = String(text || '').trim();
     if (!source) {
         return '';
     }
-    const targetPreference = targetOverride || (await store.get('translate_target_language')) || 'zh_cn';
-    const configured = await store.get('translate_service_list');
+    const [storedTarget, secondLanguage, configured, detected] = await Promise.all([
+        targetOverride ? Promise.resolve(targetOverride) : store.get('translate_target_language'),
+        store.get('translate_second_language'),
+        store.get('translate_service_list'),
+        targetOverride ? Promise.resolve('auto') : detectLocalLanguage(source),
+    ]);
+    const targetPreference = resolveTargetLanguage({
+        detected,
+        targetPreference: storedTarget || 'zh_cn',
+        secondLanguage: secondLanguage || 'en',
+        targetOverride,
+    });
     const instances = Array.isArray(configured) ? configured : [];
 
     let hasEnabledService = false;
@@ -42,7 +67,7 @@ export async function translateOnce(text, targetOverride) {
             const value = await service.translate(source, sourceLanguage, language[targetPreference], {
                 config,
                 instanceKey,
-                detect: 'auto',
+                detect: detected,
                 setResult: () => {},
             });
             const translated = typeof value === 'string' ? value.trim() : '';

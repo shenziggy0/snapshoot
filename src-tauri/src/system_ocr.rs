@@ -159,6 +159,32 @@ mod tests {
         assert!(html.contains("<pre>示例</pre>"));
         assert!(html.contains("?a=1&amp;b=2"));
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_vision_auto_reads_mixed_chinese_and_english_fixture() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../smoke-artifacts/liquid-glass/translation.png");
+        let bytes = std::fs::read(&fixture).expect("read translation fixture");
+        let layout = system_ocr_layout(general_purpose::STANDARD.encode(bytes), None)
+            .expect("Vision OCR auto mode should succeed");
+        assert!(layout.text.contains("Snapshoot"), "missing English text: {:?}", layout.text);
+        assert!(layout.text.contains("自动检测"), "missing Chinese text: {:?}", layout.text);
+        assert!(layout.text.contains("简体中文"), "missing Chinese label: {:?}", layout.text);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_vision_handles_wide_short_banner_without_blowing_up() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(4096, 60)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let layout = system_ocr_layout(general_purpose::STANDARD.encode(png.into_inner()), None)
+            .expect("Vision OCR should handle wide/short banner cleanly");
+        assert_eq!(layout.width, 4096);
+        assert_eq!(layout.height, 60);
+    }
 }
 
 // Index text only after an explicit request. Never invoke network or plugin services here.

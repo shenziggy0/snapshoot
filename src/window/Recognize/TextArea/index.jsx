@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { currentServiceInstanceKeyAtom, languageAtom, recognizeFlagAtom } from '../ControlArea';
 import { recognizeImage } from '../../../utils/recognizeOnce';
+import { collapseOcrNewlines } from '../../../utils/ocr_text';
 import { useConfig } from '../../../hooks';
 import { base64Atom, focusedLineAtom } from '../ImageArea';
 import { pluginListAtom } from '..';
@@ -66,7 +67,7 @@ export default function TextArea(props) {
             .then(({ text: raw, layout }) => {
                 if (!current) return;
                 const trimmed = raw.trim();
-                const value = deleteNewline ? trimmed.replace(/-\s+/g, '').replace(/\s+/g, ' ') : trimmed;
+                const value = deleteNewline ? collapseOcrNewlines(trimmed) : trimmed;
                 setText(value);
                 setLayout(layout ?? null);
                 setLoading(false);
@@ -163,7 +164,7 @@ export default function TextArea(props) {
                             variant='light'
                             size='sm'
                             onPress={() => {
-                                setText(text.replace(/\-\s+/g, '').replace(/\s+/g, ' '));
+                                setText(collapseOcrNewlines(text));
                             }}
                         >
                             <WrapText size={16} />

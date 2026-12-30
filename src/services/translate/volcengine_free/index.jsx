@@ -5,7 +5,7 @@ import { translateFetch } from '../../../utils/translate_fetch';
 const URL = 'https://translate.volcengine.com/crx/translate/v1/';
 
 export async function translate(text, from, to) {
-    const source = from || 'auto';
+    const source = !from || from === 'auto' ? 'detect' : from;
     const target = to || 'zh';
     const res = await translateFetch(URL, {
         method: 'POST',

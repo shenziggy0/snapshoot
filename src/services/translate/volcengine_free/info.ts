@@ -4,7 +4,7 @@ export const info = {
 };
 
 export enum Language {
-    auto = 'auto',
+    auto = 'detect',
     zh_cn = 'zh',
     zh_tw = 'zh-Hant',
     ja = 'ja',

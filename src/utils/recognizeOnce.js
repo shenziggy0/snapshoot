@@ -7,6 +7,7 @@ import { osType } from './env';
 import { invoke_plugin } from './invoke_plugin';
 import { getServiceName, getServiceSouceType, ServiceSourceType } from './service_instance';
 import { store } from './store';
+import { collapseOcrNewlines } from './ocr_text';
 
 export async function loadRecognizePlugins() {
     const directory = 'plugins/recognize';
@@ -45,7 +46,7 @@ export async function recognizeImage(data, instance, language, config, plugins) 
     return { text: await service.recognize(data, selected, { config }) };
 }
 
-export async function recognizeOnce(data) {
+export async function recognizeOnceWithLayout(data) {
     const [instances, preferredLanguage, collapse] = await Promise.all([
         store.get('recognize_service_list'),
         store.get('recognize_language'),
@@ -57,7 +58,13 @@ export async function recognizeOnce(data) {
         store.get(instance),
         getServiceSouceType(instance) === ServiceSourceType.PLUGIN ? loadRecognizePlugins() : {},
     ]);
-    const { text } = await recognizeImage(data, instance, preferredLanguage || 'auto', config ?? {}, plugins);
-    const result = text.trim();
-    return collapse ? result.replace(/-\s+/g, '').replace(/\s+/g, ' ') : result;
+    const { text, layout } = await recognizeImage(data, instance, preferredLanguage || 'auto', config ?? {}, plugins);
+    const trimmed = text.trim();
+    const finalText = collapse ? collapseOcrNewlines(trimmed) : trimmed;
+    return { text: finalText, layout: layout ?? null };
+}
+
+export async function recognizeOnce(data) {
+    const { text } = await recognizeOnceWithLayout(data);
+    return text;
 }
