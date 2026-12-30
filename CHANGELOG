@@ -1,3 +1,18 @@
+## [1.6.1] - 2026-12-30
+
+### 修复
+
+- 修复 macOS Apple Vision 在 `auto` 模式下仅默认使用 `en-US` 导致中英混排文字识别乱码的问题，改为优先按系统语言并默认包含 `zh-Hans` / `en-US` / `zh-Hant` / `ja-JP` / `ko-KR` 联合识别；指定非英语语种时自动附带 `en-US`。
+- 优化 Vision 同行碎片合并（保留原生分栏顺序）与小图 2x 放大（增加最大尺寸与像素上限保护），并统一清理各平台 OCR 输出中的 CJK 多余空格而不破坏英文单词间距。
+- 修复截图内联翻译与独立截图翻译未按段落合并视觉换行导致译文碎裂的问题，并修复单次图片翻译忽略 `translate_second_language` 及误判拉丁语系的问题。
+- 修复 `volcengine_free` 传入 `source_language: "auto"` 时中译英静默返回原文的问题，改为接口要求的 `"detect"`。
+- 修复 Tesseract OCR 默认语种映射为纯英文且原 R2 语言包地址返回 403 的问题，切换为 `chi_sim+eng` / `chi_tra+eng` 与官方 CDN，并同步更新 Tauri CSP 放行规则。
+- 修复 macOS DMG 打包的 `hdiutil` 空间不足问题并清理 debug 缓存；修复未配置 OCR 服务时截图翻译暴露原始异常的问题。
+
+### 安全与兼容性
+
+- 沿用 GPL-3.0-only 许可，Windows 安装包与 macOS 安装镜像均随附许可正文。
+
 ## [1.6.0] - 2026-12-28
 
 ### 调整
