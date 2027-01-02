@@ -641,3 +641,94 @@ mod tests {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum StitchDirection {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+pub fn transpose_rgba(frame: &RgbaImage) -> RgbaImage {
+    let (w, h) = frame.dimensions();
+    let src = frame.as_raw();
+    let mut dst = vec![0u8; src.len()];
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let s = (y * w as usize + x) * 4;
+            let d = (x * h as usize + y) * 4;
+            dst[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    RgbaImage::from_raw(h, w, dst).expect("transposed buffer matches dimensions")
+}
+
+pub struct DirectionalStitch {
+    direction: StitchDirection,
+    inner: StitchedImage,
+}
+
+impl DirectionalStitch {
+    pub fn from_frame(frame: &RgbaImage, direction: StitchDirection) -> Result<Self, String> {
+        let inner = match direction {
+            StitchDirection::Vertical => StitchedImage::from_frame(frame)?,
+            StitchDirection::Horizontal => StitchedImage::from_frame(&transpose_rgba(frame))?,
+        };
+        Ok(Self { direction, inner })
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        match self.direction {
+            StitchDirection::Vertical => (self.inner.width, self.inner.height),
+            StitchDirection::Horizontal => (self.inner.height, self.inner.width),
+        }
+    }
+
+    pub fn integrate(&mut self, frame: &RgbaImage) -> AppendResult {
+        match self.direction {
+            StitchDirection::Vertical => integrate(&mut self.inner, frame),
+            StitchDirection::Horizontal => {
+                let transposed = transpose_rgba(frame);
+                integrate(&mut self.inner, &transposed)
+            }
+        }
+    }
+
+    pub fn into_rgba_image(mut self) -> Result<RgbaImage, String> {
+        let (w, h) = (self.inner.width, self.inner.height);
+        let raw = RgbaImage::from_raw(w, h, std::mem::take(&mut self.inner.pixels))
+            .ok_or_else(|| "long capture buffer is invalid".to_string())?;
+        Ok(match self.direction {
+            StitchDirection::Vertical => raw,
+            StitchDirection::Horizontal => transpose_rgba(&raw),
+        })
+    }
+}
+
+#[cfg(test)]
+mod horizontal_tests {
+    use super::*;
+
+    fn wide_frame(width: u32, height: u32, offset_x: u32) -> RgbaImage {
+        RgbaImage::from_fn(width, height, |x, y| {
+            let gx = x + offset_x;
+            let r = ((gx.wrapping_mul(37) ^ y.wrapping_mul(17)) & 0xff) as u8;
+            let g = ((gx.wrapping_mul(13).wrapping_add(y.wrapping_mul(53))) & 0xff) as u8;
+            let b = ((gx.wrapping_mul(71) ^ (y.wrapping_mul(29).wrapping_add(7))) & 0xff) as u8;
+            image::Rgba([r, g, b, 255])
+        })
+    }
+
+    #[test]
+    fn horizontal_stitch_appends_rightward_scroll_byte_for_byte() {
+        let first = wide_frame(120, 64, 0);
+        let second = wide_frame(120, 64, 48);
+        let third = wide_frame(120, 64, 96);
+        let mut stitch = DirectionalStitch::from_frame(&first, StitchDirection::Horizontal).unwrap();
+        assert_eq!(stitch.integrate(&second), AppendResult::Appended(48));
+        assert_eq!(stitch.integrate(&third), AppendResult::Appended(48));
+        assert_eq!(stitch.dimensions(), (216, 64));
+        let out = stitch.into_rgba_image().unwrap();
+        assert_eq!(out, wide_frame(216, 64, 0));
+    }
+}

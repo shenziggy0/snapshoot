@@ -38,6 +38,7 @@ import { useInlineOcr } from './useInlineOcr';
 import { useLongCapture } from './useLongCapture';
 import { useScreenRecord } from './useScreenRecord';
 import { useRedaction } from './useRedaction';
+import { applyShapeClip, nextCaptureShape } from '../../utils/shapeMask';
 import { useLoupe } from './useLoupe';
 import { pointInRect, useToolbarYield } from './useToolbarYield';
 
@@ -56,11 +57,20 @@ export default function Screenshot() {
     const undoRef = useRef([]);
     const [activeIndex, setActiveIndex] = useState(-1);
     const [frame, setFrame] = useState(PLAIN);
+    const [captureShape, setCaptureShape] = useState('rect');
+    const [liveDraw, setLiveDraw] = useState(false);
+    const [liveStrokes, setLiveStrokes] = useState([]);
+    const liveStrokeRef = useRef(null);
+    const liveCanvasRef = useRef(null);
     const [initialStyle] = useState(rememberedStyle);
     const redoRef = useRef([]);
     const intentRef = useRef('annotate');
     const layoutRef = useRef(null);
     const framesRef = useRef([]);
+    const elementChainRef = useRef([]);
+    const elementIndexRef = useRef(0);
+    const probeTimerRef = useRef(0);
+    const probeSeqRef = useRef(0);
     const originRef = useRef({ x: 0, y: 0 });
     const displayRef = useRef(null);
     const prefilledRef = useRef(null);
@@ -124,7 +134,16 @@ export default function Screenshot() {
         };
     };
 
-    const { sampleRef, loupeRef, loupe, setLoupe, updateLoupe } = useLoupe({
+    const {
+        sampleRef,
+        loupeRef,
+        loupe,
+        colorFormat,
+        formattedColor,
+        cycleColorFormat,
+        setLoupe,
+        updateLoupe,
+    } = useLoupe({
         imageRef,
         canvasRef,
         selectionRef,
@@ -414,6 +433,8 @@ export default function Screenshot() {
         setDraft(null);
         resetLongCapture();
         framesRef.current = [];
+        elementChainRef.current = [];
+        elementIndexRef.current = 0;
         imageRef.current = null;
         layoutRef.current = null;
         selectionRef.current = null;
@@ -542,6 +563,20 @@ export default function Screenshot() {
         };
     }, []);
 
+    const projectHoverFrame = (frame) => {
+        const canvas = canvasRef.current;
+        if (!canvas || !frame) return null;
+        const bounds = canvas.getBoundingClientRect();
+        const scaleX = bounds.width ? canvas.width / bounds.width : 1;
+        const scaleY = bounds.height ? canvas.height / bounds.height : 1;
+        return {
+            x: bounds.left + (frame.x - originRef.current.x) / scaleX,
+            y: bounds.top + (frame.y - originRef.current.y) / scaleY,
+            w: frame.width / scaleX,
+            h: frame.height / scaleY,
+        };
+    };
+
     const hoverAt = (clientX, clientY) => {
         if (intentRef.current === 'edit' || selectionRef.current || !layoutRef.current) {
             setHover(null);
@@ -568,17 +603,49 @@ export default function Screenshot() {
                 bestArea = area;
             }
         }
-        if (!best) {
+        if (best) {
+            setHover(projectHoverFrame(best));
+        } else {
             setHover(null);
-            return;
         }
-        setHover({
-            x: bounds.left + (best.x - originRef.current.x) / scaleX,
-            y: bounds.top + (best.y - originRef.current.y) / scaleY,
-            w: best.width / scaleX,
-            h: best.height / scaleY,
-        });
+
+        const seq = ++probeSeqRef.current;
+        window.clearTimeout(probeTimerRef.current);
+        probeTimerRef.current = window.setTimeout(() => {
+            if (selectionRef.current || intentRef.current === 'edit') return;
+            const scale = displayRef.current?.scale || window.devicePixelRatio || 1;
+            void invoke('probe_ui_element_chain', { x: px, y: py, scale })
+                .then((chain) => {
+                    if (seq !== probeSeqRef.current || selectionRef.current) return;
+                    if (Array.isArray(chain) && chain.length > 0) {
+                        elementChainRef.current = chain;
+                        elementIndexRef.current = 0;
+                        const projected = projectHoverFrame(chain[0]);
+                        if (projected) setHover(projected);
+                    } else {
+                        elementChainRef.current = [];
+                        elementIndexRef.current = 0;
+                    }
+                })
+                .catch(() => {});
+        }, 55);
     };
+
+    useEffect(() => {
+        const onElementWheel = (event) => {
+            if (selectionRef.current || intentRef.current === 'edit') return;
+            const chain = elementChainRef.current;
+            if (!chain.length) return;
+            event.preventDefault();
+            const delta = event.deltaY < 0 ? 1 : -1;
+            const nextIndex = clamp(elementIndexRef.current + delta, 0, chain.length - 1);
+            elementIndexRef.current = nextIndex;
+            const projected = projectHoverFrame(chain[nextIndex]);
+            if (projected) setHover(projected);
+        };
+        window.addEventListener('wheel', onElementWheel, { passive: false });
+        return () => window.removeEventListener('wheel', onElementWheel);
+    }, []);
 
     useEffect(() => {
         const onMove = (event) => {
@@ -706,6 +773,34 @@ export default function Screenshot() {
         };
     });
 
+    useEffect(() => {
+        if (!recordActive) {
+            setLiveDraw(false);
+            setLiveStrokes([]);
+            liveStrokeRef.current = null;
+        }
+    }, [recordActive]);
+
+    useLayoutEffect(() => {
+        if (!recordActive) return;
+        const canvas = liveCanvasRef.current;
+        if (!canvas) return;
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const stroke of liveStrokes) {
+            drawShape(ctx, stroke);
+        }
+    }, [recordActive, liveStrokes]);
+
+    const toggleLiveDraw = () => {
+        const next = !liveDraw;
+        setLiveDraw(next);
+        void invoke('overlay_set_click_through', { enabled: !next }).catch(() => {});
+    };
+
     const imageBounds = () => {
         const current = layoutRef.current;
         if (!current) {
@@ -725,7 +820,10 @@ export default function Screenshot() {
         const out = document.createElement('canvas');
         out.width = region.width;
         out.height = region.height;
-        out.getContext('2d').drawImage(
+        const outCtx = out.getContext('2d');
+        outCtx.save();
+        applyShapeClip(outCtx, captureShape, region.width, region.height);
+        outCtx.drawImage(
             canvas,
             region.x,
             region.y,
@@ -736,6 +834,7 @@ export default function Screenshot() {
             region.width,
             region.height
         );
+        outCtx.restore();
         const output = framedImage(out, framing).toDataURL('image/png').split(',')[1];
         if (!output) throw new Error('recent.output_too_large');
         return output;
@@ -908,10 +1007,14 @@ export default function Screenshot() {
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 await closeCapture();
+            } else if (event.key === 'Tab' && loupe && !selectionRef.current) {
+                event.preventDefault();
+                cycleColorFormat();
             } else if (event.key.toLowerCase() === 'c' && loupe && !event.metaKey && !event.ctrlKey) {
                 event.preventDefault();
-                await writeText(loupe.hex);
-                toast.success(loupe.hex, { style: toastStyle });
+                const value = formattedColor || loupe.hex;
+                await writeText(value);
+                toast.success(value, { style: toastStyle });
             } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
                 event.preventDefault();
                 event.stopPropagation();
@@ -1380,6 +1483,9 @@ export default function Screenshot() {
                         <RecordControls
                             status={recordStatus}
                             busy={recordBusy}
+                            liveDraw={liveDraw}
+                            onToggleLiveDraw={toggleLiveDraw}
+                            onClearLiveDraw={() => setLiveStrokes([])}
                             onPause={() => recordAction(recordStatus?.state === 'paused' ? 'resume' : 'pause')}
                             onStop={() => recordAction('stop')}
                             confirming={confirmDiscard}
@@ -1435,7 +1541,10 @@ export default function Screenshot() {
                             inlinePending={inlineResult?.status === 'loading'}
                             onRedact={osType === 'Darwin' ? redactSensitive : undefined}
                             redactPending={redactPending}
-                            onLongScreenshot={intentRef.current === 'edit' ? undefined : startLongScreenshot}
+                            onLongScreenshot={intentRef.current === 'edit' || captureShape !== 'rect' ? undefined : () => startLongScreenshot('vertical')}
+                            onHorizontalLongScreenshot={intentRef.current === 'edit' || captureShape !== 'rect' ? undefined : () => startLongScreenshot('horizontal')}
+                            captureShape={captureShape}
+                            onCycleCaptureShape={() => setCaptureShape((prev) => nextCaptureShape(prev))}
                             recordSettings={recordSettings}
                             recordIntent={recordPreview || intentRef.current === 'record'}
                             onScreenRecord={
@@ -1478,21 +1587,55 @@ export default function Screenshot() {
                     onRetry={() => runInline(inlineResult.mode, null, true)}
                 />
             )}
+            {recordActive && (
+                <canvas
+                    ref={liveCanvasRef}
+                    className={`fixed inset-0 z-30 h-full w-full ${liveDraw ? 'cursor-crosshair pointer-events-auto' : 'pointer-events-none'}`}
+                    onPointerDown={(event) => {
+                        if (!liveDraw || event.button !== 0) return;
+                        const stroke = {
+                            type: 'pen',
+                            color: '#e11d48',
+                            strokeWidth: 4,
+                            points: [{ x: event.clientX, y: event.clientY }],
+                        };
+                        liveStrokeRef.current = stroke;
+                        setLiveStrokes((prev) => [...prev, stroke]);
+                    }}
+                    onPointerMove={(event) => {
+                        if (!liveDraw || !liveStrokeRef.current) return;
+                        liveStrokeRef.current.points.push({ x: event.clientX, y: event.clientY });
+                        setLiveStrokes((prev) => [...prev]);
+                    }}
+                    onPointerUp={() => {
+                        liveStrokeRef.current = null;
+                    }}
+                />
+            )}
             {loupe && !selection && (
                 <div
                     className='pointer-events-none absolute z-50 capture-loupe overflow-hidden'
-                    style={{ left: loupe.left, top: loupe.top, width: 132 }}
+                    style={{ left: loupe.left, top: loupe.top, width: 160 }}
                 >
                     <canvas
                         ref={loupeRef}
                         width={120}
                         height={120}
-                        className='h-[120px] w-[132px]'
+                        className='h-[120px] w-[160px]'
                     />
                     <div className='px-1.5 py-1 text-[11px] leading-4'>
-                        <div>{loupe.hex}</div>
-                        <div>
-                            {loupe.x}, {loupe.y}
+                        <div className='flex items-center gap-1.5 truncate'>
+                            <span
+                                className='inline-block h-2.5 w-2.5 shrink-0 rounded-sm border border-white/40'
+                                style={{ background: loupe.hex }}
+                            />
+                            <span className='truncate'>{formattedColor}</span>
+                        </div>
+                        <div className='flex items-center justify-between opacity-80'>
+                            <span>
+                                {loupe.x}, {loupe.y}
+                            </span>
+                            <span>{colorFormat.toUpperCase()} · Tab/C</span>
                         </div>
                     </div>
                 </div>

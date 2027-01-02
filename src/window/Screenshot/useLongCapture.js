@@ -63,7 +63,7 @@ export function useLongCapture({
         setLongCaptureBusy(false);
     };
 
-    const startLongScreenshot = async () => {
+    const startLongScreenshot = async (direction = 'vertical') => {
         if (longCaptureRef.current || longCaptureBusyRef.current) return;
         const region = selectionImageRect(selectionRef.current);
         if (!region) {
@@ -76,7 +76,7 @@ export function useLongCapture({
         longCaptureBusyRef.current = true;
         setLongCaptureBusy(true);
         try {
-            const status = await invoke('long_capture_start', { region });
+            const status = await invoke('long_capture_start', { region, direction });
             if (sequence !== bootSeqRef.current) return;
             longCaptureSessionRef.current = status.session_id;
             setLongCaptureMode(true);

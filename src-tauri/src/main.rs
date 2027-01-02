@@ -1,6 +1,7 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actions;
 mod annotate;
 mod backup;
 #[cfg(target_os = "macos")]
@@ -17,6 +18,7 @@ mod long_screenshot;
 #[cfg(target_os = "macos")]
 mod macos_permissions;
 mod managed_fs;
+mod office_export;
 mod pin;
 mod pin_desktop;
 mod quick_access;
@@ -27,6 +29,7 @@ mod smoke;
 mod system_ocr;
 mod translate_stream;
 mod tray;
+mod ui_elements;
 mod updater;
 mod window;
 mod windows_list;
@@ -135,6 +138,7 @@ fn main() {
                         .show();
                 }
             }
+            actions::register_all_action_hotkeys();
             if let Some(v) = get("proxy_enable") {
                 let enabled = v.as_bool().unwrap_or(false);
                 let has_host = get("proxy_host")
@@ -203,10 +207,17 @@ fn main() {
             screenshot::screenshot,
             screenshot::screenshot_boot,
             screenshot::list_capture_windows,
+            ui_elements::probe_ui_element_chain,
             long_screenshot::long_capture_start,
             long_screenshot::long_capture_status,
             long_screenshot::long_capture_scroll,
             long_screenshot::overlay_set_hit_rects,
+            long_screenshot::overlay_set_click_through,
+            actions::actions_list,
+            actions::actions_save,
+            actions::actions_run,
+            office_export::export_ocr_docx,
+            office_export::export_ocr_xlsx,
             screen_record::screen_record_support,
             screen_record::screen_record_start,
             screen_record::screen_record_status,
@@ -243,6 +254,8 @@ fn main() {
             font_list,
             aliyun,
             annotate::annotate_source_image,
+            annotate::screenshot_annotate_delayed,
+            annotate::cancel_delayed_screenshot,
             annotate::copy_png_base64,
             annotate::save_png_base64,
             annotate::open_ocr_from_png_base64,
@@ -275,7 +288,15 @@ fn main() {
             pin::pin_text_content,
             pin::copy_pin_image,
             pin::save_pin_image,
-            pin::translate_pin_image
+            pin::translate_pin_image,
+            pin::pin_set_passthrough,
+            pin::pin_restore_all_passthrough,
+            pin::pin_set_transform,
+            pin::pin_commit_png_base64,
+            pin::pin_set_group,
+            pin::pin_group_action,
+            pin::pin_list_groups,
+            pin::pin_color_swatch
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

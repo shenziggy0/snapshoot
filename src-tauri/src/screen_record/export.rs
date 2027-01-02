@@ -105,6 +105,7 @@ pub fn recording_export(
             "preview" => 0,
             "mp4" => 1,
             "gif" => 2,
+            "webp" => 3,
             _ => return Err("record_history.invalid_action".into()),
         };
         if mode == 0 {
@@ -115,7 +116,7 @@ pub fn recording_export(
                 general_purpose::STANDARD.encode(std::fs::read(path).map_err(|_| DISK_FAILED)?)
             );
         }
-        validate_range(from, to, result.duration_ms, mode == 2)?;
+        validate_range(from, to, result.duration_ms, mode == 2 || mode == 3)?;
         let path = destination.ok_or(DISK_FAILED)?;
         let path = Path::new(&path);
         if !path

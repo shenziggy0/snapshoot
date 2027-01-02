@@ -3,12 +3,14 @@ import { DrawingOptions, DrawingTools } from '../Annotate/DrawingTools';
 import {
     Copy,
     Download,
+    GalleryHorizontalEnd,
     GalleryVerticalEnd,
     Languages,
     LoaderCircle,
     Pin,
     Redo2,
     ScanText,
+    Shapes,
     ShieldCheck,
     Undo2,
     Video,
@@ -34,6 +36,9 @@ export default function CaptureToolbar(props) {
         onRedact,
         redactPending = false,
         onLongScreenshot,
+        onHorizontalLongScreenshot,
+        captureShape = 'rect',
+        onCycleCaptureShape,
         onScreenRecord,
         recordSettings,
         recordIntent = false,
@@ -161,6 +166,15 @@ export default function CaptureToolbar(props) {
                     >
                         <Frame />
                     </ToolButton>
+                    {onCycleCaptureShape && (
+                        <ToolButton
+                            title={`${t('annotate.shape_mode')}: ${t(`annotate.shape_${captureShape}`)}`}
+                            active={captureShape !== 'rect'}
+                            onClick={onCycleCaptureShape}
+                        >
+                            <Shapes size={16} />
+                        </ToolButton>
+                    )}
                     <ToolButton
                         title={t('annotate.undo')}
                         disabled={!canUndo}
@@ -185,6 +199,14 @@ export default function CaptureToolbar(props) {
                             onClick={onLongScreenshot}
                         >
                             <GalleryVerticalEnd size={16} />
+                        </ToolButton>
+                    )}
+                    {onHorizontalLongScreenshot && (
+                        <ToolButton
+                            title={t('annotate.long_screenshot_horizontal')}
+                            onClick={onHorizontalLongScreenshot}
+                        >
+                            <GalleryHorizontalEnd size={16} />
                         </ToolButton>
                     )}
                     {onScreenRecord && (

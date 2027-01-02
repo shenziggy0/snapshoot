@@ -30,14 +30,18 @@ fn screenshot_handle() -> Option<WebviewWindow> {
     APP.get()?.get_webview_window("screenshot")
 }
 
-fn apply_click_through(window: &WebviewWindow, click_through: bool) {
-    OVERLAY_CLICK_THROUGH.store(click_through, Ordering::SeqCst);
+pub(crate) fn set_window_click_through(window: &WebviewWindow, click_through: bool) {
     // Tauri's Windows implementation applies this on a later turn of the UI
     // thread. Set the extended style here so a wheel replay in the same call
     // already falls through to the window underneath.
     #[cfg(windows)]
     set_click_through_style(window, click_through);
     let _ = window.set_ignore_cursor_events(click_through);
+}
+
+fn apply_click_through(window: &WebviewWindow, click_through: bool) {
+    OVERLAY_CLICK_THROUGH.store(click_through, Ordering::SeqCst);
+    set_window_click_through(window, click_through);
 }
 
 #[cfg(windows)]

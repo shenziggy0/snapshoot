@@ -6,9 +6,47 @@ use crate::window::{image_translate, recognize_window};
 use base64::{engine::general_purpose, Engine as _};
 use image::GenericImageView;
 use serde::Serialize;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+static DELAYED_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn screenshot_annotate() {
+    DELAYED_SEQ.fetch_add(1, Ordering::SeqCst);
     let _ = crate::window::open_frozen_overlay("annotate");
+}
+
+pub fn trigger_delayed_screenshot(seconds: u64) {
+    let wait = seconds.clamp(1, 15);
+    let seq = DELAYED_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        for _ in 0..(wait * 10) {
+            if DELAYED_SEQ.load(Ordering::SeqCst) != seq {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if DELAYED_SEQ.load(Ordering::SeqCst) == seq {
+            let _ = spawn_main(|| {
+                let _ = crate::window::open_frozen_overlay("annotate");
+            });
+        }
+    });
+}
+
+#[tauri::command]
+pub fn screenshot_annotate_delayed(seconds: u64) -> Result<(), String> {
+    if seconds == 0 {
+        screenshot_annotate();
+    } else {
+        trigger_delayed_screenshot(seconds);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel_delayed_screenshot() {
+    DELAYED_SEQ.fetch_add(1, Ordering::SeqCst);
 }
 
 #[derive(Serialize)]

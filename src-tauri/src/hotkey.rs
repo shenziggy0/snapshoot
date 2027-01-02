@@ -1,6 +1,7 @@
 use crate::annotate::screenshot_annotate;
 use crate::config::{get, set};
 use crate::pin::pin_clipboard;
+use crate::quick_access::{edit_latest_capture, open_history_quick_access};
 use crate::screen_record::screen_record_hotkey;
 use crate::window::{input_translate, ocr_recognize, ocr_translate, quick_ocr, selection_translate};
 use crate::APP;
@@ -179,6 +180,20 @@ pub fn register_shortcut(shortcut: &str) -> Result<(), String> {
             "",
             false,
         )?,
+        "hotkey_history_quick_access" => register(
+            app_handle,
+            "hotkey_history_quick_access",
+            open_history_quick_access,
+            "",
+            false,
+        )?,
+        "hotkey_last_capture_annotate" => register(
+            app_handle,
+            "hotkey_last_capture_annotate",
+            edit_latest_capture,
+            "",
+            false,
+        )?,
         "all" => {
             register(
                 app_handle,
@@ -221,6 +236,24 @@ pub fn register_shortcut(shortcut: &str) -> Result<(), String> {
                 shortcut_errors.push(err);
             }
             if let Err(err) = register(app_handle, "hotkey_quick_ocr", quick_ocr, "", false) {
+                shortcut_errors.push(err);
+            }
+            if let Err(err) = register(
+                app_handle,
+                "hotkey_history_quick_access",
+                open_history_quick_access,
+                "",
+                false,
+            ) {
+                shortcut_errors.push(err);
+            }
+            if let Err(err) = register(
+                app_handle,
+                "hotkey_last_capture_annotate",
+                edit_latest_capture,
+                "",
+                false,
+            ) {
                 shortcut_errors.push(err);
             }
             if !shortcut_errors.is_empty() {
@@ -285,6 +318,20 @@ pub fn register_shortcut_by_frontend(name: &str, shortcut: &str) -> Result<(), S
             app_handle,
             "hotkey_screen_record",
             screen_record_hotkey,
+            shortcut,
+            true,
+        )?,
+        "hotkey_history_quick_access" => register(
+            app_handle,
+            "hotkey_history_quick_access",
+            open_history_quick_access,
+            shortcut,
+            true,
+        )?,
+        "hotkey_last_capture_annotate" => register(
+            app_handle,
+            "hotkey_last_capture_annotate",
+            edit_latest_capture,
             shortcut,
             true,
         )?,

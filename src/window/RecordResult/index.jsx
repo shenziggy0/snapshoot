@@ -96,7 +96,7 @@ export default function RecordResult() {
                 }
                 return;
             }
-            if (name === 'gif' || name === 'mp4') {
+            if (name === 'gif' || name === 'mp4' || name === 'webp') {
                 const range = clipRange(name, start, end, result.duration_ms);
                 if (!range) {
                     setError('review.invalidRange');
@@ -287,6 +287,13 @@ export default function RecordResult() {
                                                 onPress={() => action('gif')}
                                             >
                                                 GIF · ≤ 15s
+                                            </Button>
+                                            <Button
+                                                size='sm'
+                                                isDisabled={busy}
+                                                onPress={() => action('webp')}
+                                            >
+                                                WebP · ≤ 15s
                                             </Button>
                                         </div>
                                     </>

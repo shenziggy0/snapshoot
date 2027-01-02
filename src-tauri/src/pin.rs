@@ -4,18 +4,19 @@ use crate::image_io::{
 };
 use crate::window::{
     image_translate, monitor_at_mouse, mouse_physical_position, new_overlay_builder,
+    set_window_click_through,
 };
 use crate::pin_desktop::Point;
 use crate::APP;
 use base64::{engine::general_purpose, Engine as _};
-use image::RgbaImage;
+use image::{imageops, DynamicImage, Rgba, RgbaImage};
 use log::{info, warn};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
 static NEXT_PIN: AtomicU64 = AtomicU64::new(1);
@@ -30,6 +31,11 @@ struct PinMeta {
     height: u32,
     zoom: f64,
     start_with_text: bool,
+    passthrough: bool,
+    group: String,
+    rotation: u16,
+    flip_x: bool,
+    flip_y: bool,
 }
 
 #[derive(Serialize)]
@@ -39,6 +45,11 @@ pub struct PinInfo {
     pub height: u32,
     pub zoom: f64,
     pub start_with_text: bool,
+    pub passthrough: bool,
+    pub group: String,
+    pub rotation: u16,
+    pub flip_x: bool,
+    pub flip_y: bool,
 }
 
 fn pins() -> std::sync::MutexGuard<'static, HashMap<String, PinMeta>> {
@@ -77,11 +88,91 @@ pub fn pin_clipboard() {
         Err(err) => {
             warn!("pin clipboard image failed: {}", err);
             match read_clipboard_text() {
-                Some(text) => open_pin_text(text),
+                Some(text) => {
+                    if let Some((r, g, b)) = parse_css_color(&text) {
+                        let swatch = render_color_swatch(r, g, b);
+                        if let Err(err) = open_pin_rgba(swatch, false, None) {
+                            warn!("pin color swatch failed: {err}");
+                        }
+                    } else {
+                        open_pin_text(text);
+                    }
+                }
                 None => notify_no_image(),
             }
         }
     }
+}
+
+pub(crate) fn parse_css_color(input: &str) -> Option<(u8, u8, u8)> {
+    let s = input.trim();
+    if let Some(hex) = s.strip_prefix('#') {
+        if hex.len() == 3 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+            return Some((r, g, b));
+        }
+        if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            return Some((r, g, b));
+        }
+        return None;
+    }
+    let lower = s.to_ascii_lowercase();
+    if let Some(inner) = lower.strip_prefix("rgb(").and_then(|v| v.strip_suffix(')')) {
+        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+        if parts.len() == 3 {
+            let r = parts[0].parse::<u8>().ok()?;
+            let g = parts[1].parse::<u8>().ok()?;
+            let b = parts[2].parse::<u8>().ok()?;
+            return Some((r, g, b));
+        }
+    }
+    None
+}
+
+fn render_color_swatch(r: u8, g: u8, b: u8) -> RgbaImage {
+    let width = 200u32;
+    let height = 120u32;
+    let mut img = RgbaImage::from_pixel(width, height, Rgba([r, g, b, 255]));
+    let border = if (u16::from(r) + u16::from(g) + u16::from(b)) > 540 {
+        Rgba([180, 180, 180, 255])
+    } else {
+        Rgba([255, 255, 255, 180])
+    };
+    for x in 0..width {
+        img.put_pixel(x, 0, border);
+        img.put_pixel(x, height - 1, border);
+    }
+    for y in 0..height {
+        img.put_pixel(0, y, border);
+        img.put_pixel(width - 1, y, border);
+    }
+    img
+}
+
+pub(crate) fn apply_pin_transform(
+    image: DynamicImage,
+    rotation: u16,
+    flip_x: bool,
+    flip_y: bool,
+) -> DynamicImage {
+    let mut out = match rotation % 360 {
+        90 => DynamicImage::ImageRgba8(imageops::rotate90(&image)),
+        180 => DynamicImage::ImageRgba8(imageops::rotate180(&image)),
+        270 => DynamicImage::ImageRgba8(imageops::rotate270(&image)),
+        _ => image,
+    };
+    if flip_x {
+        out = DynamicImage::ImageRgba8(imageops::flip_horizontal(&out));
+    }
+    if flip_y {
+        out = DynamicImage::ImageRgba8(imageops::flip_vertical(&out));
+    }
+    out
 }
 
 fn read_clipboard_text() -> Option<String> {
@@ -168,6 +259,11 @@ fn open_pin_rgba(image: RgbaImage, start_with_text: bool, anchor: Option<Point>)
             height,
             zoom,
             start_with_text,
+            passthrough: false,
+            group: "default".to_string(),
+            rotation: 0,
+            flip_x: false,
+            flip_y: false,
         },
     );
 
@@ -340,6 +436,11 @@ pub fn pin_window_info(window: WebviewWindow) -> Result<PinInfo, String> {
         height: meta.height,
         zoom: meta.zoom,
         start_with_text: meta.start_with_text,
+        passthrough: meta.passthrough,
+        group: meta.group,
+        rotation: meta.rotation,
+        flip_x: meta.flip_x,
+        flip_y: meta.flip_y,
     })
 }
 
@@ -348,7 +449,8 @@ pub fn copy_pin_image(window: WebviewWindow) -> Result<(), String> {
     let meta = meta_for(&window)?;
     crate::image_io::clipboard_on_main(move || {
         let image = image::open(&meta.path).map_err(|err| err.to_string())?;
-        copy_to_clipboard(&image).map_err(|err| err.to_string())
+        let transformed = apply_pin_transform(image, meta.rotation, meta.flip_x, meta.flip_y);
+        copy_to_clipboard(&transformed).map_err(|err| err.to_string())
     })
 }
 
@@ -359,7 +461,13 @@ pub fn save_pin_image(window: WebviewWindow, path: String) -> Result<(), String>
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    std::fs::copy(&meta.path, &dest).map_err(|err| err.to_string())?;
+    if meta.rotation % 360 == 0 && !meta.flip_x && !meta.flip_y {
+        std::fs::copy(&meta.path, &dest).map_err(|err| err.to_string())?;
+    } else {
+        let image = image::open(&meta.path).map_err(|err| err.to_string())?;
+        let transformed = apply_pin_transform(image, meta.rotation, meta.flip_x, meta.flip_y);
+        write_png(&dest, &transformed).map_err(|err| err.to_string())?;
+    }
     Ok(())
 }
 
@@ -368,4 +476,186 @@ pub fn translate_pin_image(window: WebviewWindow) -> Result<(), String> {
     let meta = meta_for(&window)?;
     copy_pin_file_to_cut(&meta)?;
     spawn_main(image_translate)
+}
+
+#[tauri::command]
+pub fn pin_set_passthrough(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    let label = window.label().to_string();
+    set_window_click_through(&window, enabled);
+    if let Some(meta) = pins().get_mut(&label) {
+        meta.passthrough = enabled;
+    }
+    Ok(())
+}
+
+pub fn restore_all_passthrough() {
+    let labels: Vec<String> = pins()
+        .iter_mut()
+        .filter_map(|(label, meta)| {
+            if meta.passthrough {
+                meta.passthrough = false;
+                Some(label.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    if let Some(app) = APP.get() {
+        for label in labels {
+            if let Some(window) = app.get_webview_window(&label) {
+                set_window_click_through(&window, false);
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn pin_restore_all_passthrough() -> Result<(), String> {
+    restore_all_passthrough();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn pin_set_transform(
+    window: WebviewWindow,
+    rotation: u16,
+    flip_x: bool,
+    flip_y: bool,
+) -> Result<(), String> {
+    let label = window.label().to_string();
+    let mut map = pins();
+    let meta = map
+        .get_mut(&label)
+        .ok_or_else(|| format!("pin not found: {label}"))?;
+    meta.rotation = (rotation / 90 * 90) % 360;
+    meta.flip_x = flip_x;
+    meta.flip_y = flip_y;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn pin_commit_png_base64(window: WebviewWindow, data: String) -> Result<PinInfo, String> {
+    let label = window.label().to_string();
+    let image = crate::image_io::decode_base64_image(&data).map_err(|err| err.to_string())?;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut map = pins();
+    let meta = map
+        .get_mut(&label)
+        .ok_or_else(|| format!("pin not found: {label}"))?;
+    write_png(&meta.path, &DynamicImage::ImageRgba8(rgba)).map_err(|err| err.to_string())?;
+    meta.width = width;
+    meta.height = height;
+    meta.rotation = 0;
+    meta.flip_x = false;
+    meta.flip_y = false;
+    Ok(PinInfo {
+        path: meta.path.to_string_lossy().to_string(),
+        width: meta.width,
+        height: meta.height,
+        zoom: meta.zoom,
+        start_with_text: meta.start_with_text,
+        passthrough: meta.passthrough,
+        group: meta.group.clone(),
+        rotation: meta.rotation,
+        flip_x: meta.flip_x,
+        flip_y: meta.flip_y,
+    })
+}
+
+#[tauri::command]
+pub fn pin_set_group(window: WebviewWindow, group: String) -> Result<(), String> {
+    let label = window.label().to_string();
+    let clean = group.trim();
+    let target = if clean.is_empty() { "default" } else { clean };
+    let mut map = pins();
+    let meta = map
+        .get_mut(&label)
+        .ok_or_else(|| format!("pin not found: {label}"))?;
+    meta.group = target.to_string();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn pin_group_action(group: String, action: String) -> Result<usize, String> {
+    let target = group.trim();
+    let labels: Vec<String> = pins()
+        .iter()
+        .filter(|(_, meta)| target.is_empty() || meta.group == target)
+        .map(|(label, _)| label.clone())
+        .collect();
+    let Some(app) = APP.get() else {
+        return Ok(0);
+    };
+    let mut affected = 0usize;
+    for label in labels {
+        if let Some(window) = app.get_webview_window(&label) {
+            match action.as_str() {
+                "hide" => {
+                    let _ = window.hide();
+                    affected += 1;
+                }
+                "show" => {
+                    let _ = window.show();
+                    affected += 1;
+                }
+                "close" => {
+                    let _ = window.close();
+                    affected += 1;
+                }
+                _ => return Err(format!("unknown pin group action: {action}")),
+            }
+        }
+    }
+    Ok(affected)
+}
+
+#[tauri::command]
+pub fn pin_list_groups() -> Vec<String> {
+    let mut groups: Vec<String> = pins()
+        .values()
+        .map(|meta| meta.group.clone())
+        .collect();
+    groups.sort();
+    groups.dedup();
+    groups
+}
+
+#[tauri::command]
+pub async fn pin_color_swatch(color: String) -> Result<(), String> {
+    let (r, g, b) = parse_css_color(&color).ok_or_else(|| "invalid color".to_string())?;
+    let swatch = render_color_swatch(r, g, b);
+    let (result, mut reply) = tauri::async_runtime::channel(1);
+    spawn_main(move || {
+        let _ = result.try_send(open_pin_rgba(swatch, false, None));
+    })?;
+    reply
+        .recv()
+        .await
+        .ok_or_else(|| "pin color swatch interrupted".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_css_color_handles_hex_and_rgb() {
+        assert_eq!(parse_css_color("#1e90ff"), Some((30, 144, 255)));
+        assert_eq!(parse_css_color("#f0a"), Some((255, 0, 170)));
+        assert_eq!(parse_css_color("rgb(12, 34, 56)"), Some((12, 34, 56)));
+        assert_eq!(parse_css_color("hello world"), None);
+    }
+
+    #[test]
+    fn apply_pin_transform_rotates_and_flips_dimensions() {
+        let mut img = RgbaImage::new(4, 2);
+        img.put_pixel(0, 0, Rgba([255, 0, 0, 255]));
+        let rotated = apply_pin_transform(DynamicImage::ImageRgba8(img), 90, false, false);
+        assert_eq!(rotated.width(), 2);
+        assert_eq!(rotated.height(), 4);
+        let flipped = apply_pin_transform(rotated, 0, true, false);
+        assert_eq!(flipped.width(), 2);
+        assert_eq!(flipped.height(), 4);
+    }
 }

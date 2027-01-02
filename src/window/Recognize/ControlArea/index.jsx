@@ -1,13 +1,16 @@
-import { ChevronDown, Languages, RotateCw } from 'lucide-react';
+import { ChevronDown, FileSpreadsheet, FileText, Languages, RotateCw } from 'lucide-react';
 import { Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Button } from '@nextui-org/react';
 import { atom, useAtom, useSetAtom, useAtomValue } from 'jotai';
+import { invoke } from '@tauri-apps/api/core';
+import { save } from '@tauri-apps/plugin-dialog';
+import toast from 'react-hot-toast';
 import { fetch, Body } from '../../../utils/tauriHttp';
 import { useTranslation } from 'react-i18next';
 import React, { useEffect } from 'react';
 import { nanoid } from 'nanoid';
 import * as builtinService from '../../../services/recognize';
 import { languageList } from '../../../utils/language';
-import { useConfig } from '../../../hooks';
+import { useConfig, useToastStyle } from '../../../hooks';
 import { textAtom } from '../TextArea';
 import NoteExport from '../NoteExport';
 import { pluginListAtom } from '..';
@@ -33,7 +36,27 @@ export default function ControlArea(props) {
     const [currentServiceInstanceKey, setCurrentServiceInstanceKey] = useAtom(currentServiceInstanceKeyAtom);
     const [language, setLanguage] = useAtom(languageAtom);
     const text = useAtomValue(textAtom);
+    const toastStyle = useToastStyle();
     const { t } = useTranslation();
+
+    const exportOffice = async (kind) => {
+        if (!text) return;
+        try {
+            const path = await save({
+                defaultPath: kind === 'docx' ? 'snapshoot-ocr.docx' : 'snapshoot-table.xlsx',
+                filters: [{ name: kind.toUpperCase(), extensions: [kind] }],
+            });
+            if (!path) return;
+            if (kind === 'docx') {
+                await invoke('export_ocr_docx', { path, title: 'Snapshoot OCR', text });
+            } else {
+                await invoke('export_ocr_xlsx', { path, text, lines: null });
+            }
+            toast.success(t('annotate.saved'), { style: toastStyle });
+        } catch (error) {
+            toast.error(String(error), { style: toastStyle });
+        }
+    };
 
     const services = (serviceInstanceList ?? []).map((key) => {
         const name = getServiceName(key);
@@ -122,6 +145,26 @@ export default function ControlArea(props) {
             </div>
             <div className='ocr-output-controls'>
                 <NoteExport onOpenChange={onNoteOpenChange} />
+                <Button
+                    variant='flat'
+                    isDisabled={!text}
+                    size='sm'
+                    className='my-auto'
+                    startContent={<FileText size={16} />}
+                    onPress={() => void exportOffice('docx')}
+                >
+                    Word
+                </Button>
+                <Button
+                    variant='flat'
+                    isDisabled={!text}
+                    size='sm'
+                    className='my-auto'
+                    startContent={<FileSpreadsheet size={16} />}
+                    onPress={() => void exportOffice('xlsx')}
+                >
+                    Excel
+                </Button>
                 <Button
                     variant='flat'
                     isDisabled={!text}

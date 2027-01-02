@@ -189,6 +189,9 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         "ocr_translate" => on_ocr_translate_click(),
         "config" => on_config_click(),
         "recent" => crate::window::show_recent_window(),
+        "restore_pin_passthrough" => crate::pin::restore_all_passthrough(),
+        "delayed_screenshot_3s" => crate::annotate::trigger_delayed_screenshot(3),
+        "delayed_screenshot_5s" => crate::annotate::trigger_delayed_screenshot(5),
         #[cfg(target_os = "macos")]
         "macos_permissions" => crate::macos_permissions::show_status(app.clone(), 0),
         "check_update" => on_check_update_click(),
@@ -322,6 +325,39 @@ fn build_tray_menu(
     copy_mode: &str,
 ) -> tauri::Result<Menu<Wry>> {
     let recent = MenuItem::with_id(app, "recent", l.recent, true, None::<&str>)?;
+    let restore_pin_passthrough = MenuItem::with_id(
+        app,
+        "restore_pin_passthrough",
+        if language.starts_with("zh") {
+            "解除贴图鼠标穿透"
+        } else {
+            "Restore Pin Mouse Passthrough"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let delayed_3s = MenuItem::with_id(
+        app,
+        "delayed_screenshot_3s",
+        if language.starts_with("zh") {
+            "延迟 3 秒截图"
+        } else {
+            "Delayed Screenshot (3s)"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let delayed_5s = MenuItem::with_id(
+        app,
+        "delayed_screenshot_5s",
+        if language.starts_with("zh") {
+            "延迟 5 秒截图"
+        } else {
+            "Delayed Screenshot (5s)"
+        },
+        true,
+        None::<&str>,
+    )?;
     let input = MenuItem::with_id(app, "input_translate", l.input_translate, true, None::<&str>)?;
     let clipboard = CheckMenuItem::with_id(
         app,
@@ -382,6 +418,9 @@ fn build_tray_menu(
 
     let mut builder = MenuBuilder::new(app)
         .item(&recent)
+        .item(&delayed_3s)
+        .item(&delayed_5s)
+        .item(&restore_pin_passthrough)
         .item(&input)
         .item(&clipboard)
         .item(&auto_copy)

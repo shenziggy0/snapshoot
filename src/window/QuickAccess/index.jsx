@@ -106,7 +106,7 @@ export default function QuickAccess() {
         };
     }, [hide, refresh, scheduleHide]);
 
-    const run = async (action) => {
+    const run = useCallback(async (action) => {
         if (!current) {
             return;
         }
@@ -117,7 +117,35 @@ export default function QuickAccess() {
         } catch (error) {
             toast.error(t(captureErrorKey(error)), { style: toastStyle });
         }
-    };
+    }, [current, t, toastStyle]);
+
+    useEffect(() => {
+        const onKeyDown = (event) => {
+            if (sharing) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                hide();
+                return;
+            }
+            if (!items.length) return;
+            const index = Math.max(0, items.findIndex((item) => item.id === current?.id));
+            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                const next = items[(index + 1) % items.length];
+                if (next) setCurrent(next);
+            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const prev = items[(index - 1 + items.length) % items.length];
+                if (prev) setCurrent(prev);
+            } else if (event.key === 'Enter' && current) {
+                if (document.activeElement?.tagName === 'BUTTON') return;
+                event.preventDefault();
+                void run('edit');
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [current, hide, items, run, sharing]);
 
     const remove = async (id) => {
         try {

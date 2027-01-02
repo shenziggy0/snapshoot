@@ -71,39 +71,44 @@ int sr_export_movie(const char *source, const char *output, int mode, uint64_t f
         }
 
         BOOL gif = mode == 2;
+        BOOL webp = mode == 3;
+        BOOL animated = gif || webp;
         AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
         generator.appliesPreferredTrackTransform = YES;
-        generator.maximumSize = gif ? CGSizeMake(640, 640) : CGSizeMake(240, 160);
-        // Never let the first GIF sample select a preceding keyframe.
+        generator.maximumSize = animated ? CGSizeMake(640, 640) : CGSizeMake(240, 160);
+        // Never let the first animated sample select a preceding keyframe.
         generator.requestedTimeToleranceBefore = kCMTimeZero;
-        generator.requestedTimeToleranceAfter = gif ? kCMTimeZero : CMTimeMake(100, 1000);
-        if (gif && CMTimeCompare(start, end) >= 0) return 1;
-        size_t count = gif ? (size_t)CMTimeConvertScale(CMTimeSubtract(end, start), 10,
+        generator.requestedTimeToleranceAfter = animated ? kCMTimeZero : CMTimeMake(100, 1000);
+        if (animated && CMTimeCompare(start, end) >= 0) return 1;
+        size_t count = animated ? (size_t)CMTimeConvertScale(CMTimeSubtract(end, start), 10,
             kCMTimeRoundingMethod_RoundTowardPositiveInfinity).value : 1;
         if (count == 0 || count > 150) return 1;
-        NSArray<NSValue *> *samples = gif ? SRClipSamples(asset, start, end) : nil;
-        if (gif && !samples.count) return 1;
+        NSArray<NSValue *> *samples = animated ? SRClipSamples(asset, start, end) : nil;
+        if (animated && !samples.count) return 1;
         NSUInteger cursor = 0;
-        CGImageDestinationRef dest = CGImageDestinationCreateWithURL((__bridge CFURLRef)target,
-            gif ? CFSTR("com.compuserve.gif") : CFSTR("public.png"), count, NULL);
+        CFStringRef uti = gif ? CFSTR("com.compuserve.gif") : (webp ? CFSTR("org.webmproject.webp") : CFSTR("public.png"));
+        CGImageDestinationRef dest = CGImageDestinationCreateWithURL((__bridge CFURLRef)target, uti, count, NULL);
         if (!dest) return 1;
         if (gif) {
             NSDictionary *settings = @{(id)kCGImagePropertyGIFDictionary: @{(id)kCGImagePropertyGIFLoopCount: @0}};
             CGImageDestinationSetProperties(dest, (__bridge CFDictionaryRef)settings);
+        } else if (webp) {
+            NSDictionary *settings = @{@"{WebP}": @{@"LoopCount": @0}};
+            CGImageDestinationSetProperties(dest, (__bridge CFDictionaryRef)settings);
         }
-        // GIF delays use centiseconds. Round the total once and reserve at least
+        // Delays use centiseconds. Round the total once and reserve at least
         // two ticks for the final frame so a tiny remainder does not add 100 ms.
-        int64_t remaining = gif ? MAX(2, CMTimeConvertScale(CMTimeSubtract(end, start), 100,
+        int64_t remaining = animated ? MAX(2, CMTimeConvertScale(CMTimeSubtract(end, start), 100,
             kCMTimeRoundingMethod_RoundHalfAwayFromZero).value) : 0;
         for (size_t i = 0; i < count; ++i) {
             @autoreleasepool {
                 CMTime time = CMTimeAdd(start, CMTimeMake(i, 10));
-                if (gif) {
+                if (animated) {
                     // Hold the last eligible sample until the next one is presented.
                     while (cursor + 1 < samples.count && CMTimeCompare(samples[cursor + 1].CMTimeValue, time) <= 0) cursor++;
                     time = samples[cursor].CMTimeValue;
                 }
-                // Decode one frame at a time so a long GIF never buffers every raw image.
+                // Decode one frame at a time so a long clip never buffers every raw image.
                 dispatch_semaphore_t decoded = dispatch_semaphore_create(0);
                 __block id retainedFrame = nil;
                 [generator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:time]]
@@ -112,8 +117,8 @@ int sr_export_movie(const char *source, const char *output, int mode, uint64_t f
                         // The decoder may round a request to a sample boundary. Check its
                         // actual presentation timestamp, not only the requested timestamp.
                         if (result == AVAssetImageGeneratorSucceeded && image &&
-                            (!gif || (CMTIME_IS_NUMERIC(actual) && CMTimeCompare(actual, start) >= 0 &&
-                                      CMTimeCompare(actual, end) < 0))) {
+                            (!animated || (CMTIME_IS_NUMERIC(actual) && CMTimeCompare(actual, start) >= 0 &&
+                                           CMTimeCompare(actual, end) < 0))) {
                             retainedFrame = (__bridge id)image;
                         }
                         dispatch_semaphore_signal(decoded);
@@ -124,11 +129,15 @@ int sr_export_movie(const char *source, const char *output, int mode, uint64_t f
                     return 1;
                 }
                 NSDictionary *timing = nil;
-                if (gif) {
+                if (animated) {
                     int64_t reserve = 2 * (int64_t)(count - i - 1);
                     int64_t ticks = MIN(10, remaining - reserve);
                     remaining -= ticks;
-                    timing = @{(id)kCGImagePropertyGIFDictionary: @{(id)kCGImagePropertyGIFDelayTime: @(ticks / 100.0)}};
+                    if (gif) {
+                        timing = @{(id)kCGImagePropertyGIFDictionary: @{(id)kCGImagePropertyGIFDelayTime: @(ticks / 100.0)}};
+                    } else {
+                        timing = @{@"{WebP}": @{@"DelayTime": @(ticks / 100.0)}};
+                    }
                 }
                 CGImageDestinationAddImage(dest, (__bridge CGImageRef)retainedFrame,
                     (__bridge CFDictionaryRef)timing);

@@ -1,10 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { clamp } from './geometry';
+import { formatColor, nextColorFormat } from '../../utils/colorFormat';
 
 export function useLoupe({ imageRef, canvasRef, selectionRef, imagePoint }) {
     const sampleRef = useRef(null);
     const loupeRef = useRef(null);
     const [loupe, setLoupe] = useState(null);
+    const [colorFormat, setColorFormat] = useState('hex');
+
+    const cycleColorFormat = () => {
+        setColorFormat((prev) => nextColorFormat(prev));
+    };
 
     const updateLoupe = (clientX, clientY) => {
         const current = imageRef.current;
@@ -22,13 +28,16 @@ export function useLoupe({ imageRef, canvasRef, selectionRef, imagePoint }) {
         const iy = clamp(Math.round(point.y), 0, current.height - 1);
         sample.drawImage(current, ix, iy, 1, 1, 0, 0, 1, 1);
         const pixel = sample.getImageData(0, 0, 1, 1).data;
-        const hex = `#${[pixel[0], pixel[1], pixel[2]].map((part) => part.toString(16).padStart(2, '0')).join('')}`;
-        const box = 132;
+        const r = pixel[0];
+        const g = pixel[1];
+        const b = pixel[2];
+        const hex = formatColor(r, g, b, 'hex');
+        const box = 160;
         let left = clientX + 24;
         let top = clientY + 24;
         if (left + box > window.innerWidth) left = clientX - box - 16;
-        if (top + box + 36 > window.innerHeight) top = clientY - box - 40;
-        setLoupe({ left, top, hex, x: ix, y: iy, sx: point.x, sy: point.y });
+        if (top + box + 48 > window.innerHeight) top = clientY - box - 52;
+        setLoupe({ left, top, r, g, b, hex, x: ix, y: iy, sx: point.x, sy: point.y });
     };
 
     useLayoutEffect(() => {
@@ -63,10 +72,15 @@ export function useLoupe({ imageRef, canvasRef, selectionRef, imagePoint }) {
         ctx.stroke();
     }, [loupe]);
 
+    const formattedColor = loupe ? formatColor(loupe.r, loupe.g, loupe.b, colorFormat) : '';
+
     return {
         sampleRef,
         loupeRef,
         loupe,
+        colorFormat,
+        formattedColor,
+        cycleColorFormat,
         setLoupe,
         updateLoupe,
     };

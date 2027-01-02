@@ -5,7 +5,7 @@ use crate::screenshot::{capture_target_at_mouse, CaptureTarget};
 use crate::APP;
 use image::{imageops, DynamicImage, RgbaImage};
 use log::{info, warn};
-use long_stitch::{integrate, AppendResult, StitchedImage};
+use long_stitch::{AppendResult, DirectionalStitch, StitchDirection};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -71,7 +71,7 @@ struct SharedSession {
     stop: AtomicBool,
     capture_requested: Mutex<u64>,
     capture_signal: Condvar,
-    output: Mutex<StitchedImage>,
+    output: Mutex<Option<DirectionalStitch>>,
     status: Mutex<LongCaptureStatus>,
 }
 
@@ -169,9 +169,13 @@ fn process_frame(app: &AppHandle, shared: &Arc<SharedSession>) {
     }
 
     let (result, width, height) = {
-        let mut output = lock_or_recover(&shared.output);
-        let result = integrate(&mut output, &frame);
-        (result, output.width, output.height)
+        let mut guard = lock_or_recover(&shared.output);
+        let Some(output) = guard.as_mut() else {
+            return;
+        };
+        let result = output.integrate(&frame);
+        let (width, height) = output.dimensions();
+        (result, width, height)
     };
     match result {
         AppendResult::Appended(_) => {
@@ -285,7 +289,11 @@ pub fn abandon_active() {
 }
 
 impl LongCaptureManager {
-    pub fn start(&self, region: CaptureRegion) -> Result<LongCaptureStatus, String> {
+    pub fn start(
+        &self,
+        region: CaptureRegion,
+        direction: StitchDirection,
+    ) -> Result<LongCaptureStatus, String> {
         if !crate::window::overlay_boot_state().1 {
             return Err(MSG_FINISH_FAILED.into());
         }
@@ -310,7 +318,7 @@ impl LongCaptureManager {
             stop: AtomicBool::new(false),
             capture_requested: Mutex::new(0),
             capture_signal: Condvar::new(),
-            output: Mutex::new(StitchedImage::from_frame(&first)?),
+            output: Mutex::new(Some(DirectionalStitch::from_frame(&first, direction)?)),
             status: Mutex::new(status.clone()),
         });
 
@@ -457,15 +465,15 @@ fn freeze_capture(active: ActiveSession) -> Result<DynamicImage, String> {
         .worker
         .join()
         .map_err(|_| "capture worker stopped unexpectedly")?;
-    let mut output = active
+    let mut guard = active
         .shared
         .output
         .lock()
         .map_err(|_| "capture buffer is unavailable")?;
-    let (width, height) = (output.width, output.height);
-    RgbaImage::from_raw(width, height, std::mem::take(&mut output.pixels))
-        .map(DynamicImage::ImageRgba8)
-        .ok_or_else(|| "long capture buffer is invalid".into())
+    let stitch = guard
+        .take()
+        .ok_or_else(|| "long capture buffer is invalid".to_string())?;
+    stitch.into_rgba_image().map(DynamicImage::ImageRgba8)
 }
 
 fn output_capture(image: &Arc<DynamicImage>, cancelled: &Arc<AtomicBool>) -> Result<(), String> {
@@ -502,16 +510,21 @@ fn output_capture(image: &Arc<DynamicImage>, cancelled: &Arc<AtomicBool>) -> Res
 #[tauri::command]
 pub fn long_capture_start(
     region: CaptureRegion,
+    direction: Option<String>,
     manager: State<'_, LongCaptureManager>,
 ) -> Result<LongCaptureStatus, String> {
+    let dir = match direction.as_deref() {
+        Some("horizontal") => StitchDirection::Horizontal,
+        _ => StitchDirection::Vertical,
+    };
     crate::image_io::diag_log(
         "start",
         &format!(
-            "region {},{} {}x{}",
-            region.x, region.y, region.width, region.height
+            "region {},{} {}x{} dir={:?}",
+            region.x, region.y, region.width, region.height, dir
         ),
     );
-    let status = manager.start(region).inspect_err(|e| {
+    let status = manager.start(region, dir).inspect_err(|e| {
         crate::image_io::diag_log("start_err", e);
     })?;
     crate::image_io::diag_log("start_ok", &format!("{}x{}", status.width, status.height));
@@ -550,6 +563,11 @@ pub fn overlay_set_hit_rects(rects: Vec<OverlayHitRect>) {
         .map(|rect| (rect.x, rect.y, rect.width, rect.height))
         .collect::<Vec<_>>();
     crate::window::set_overlay_hit_rects(&rects);
+}
+
+#[tauri::command]
+pub fn overlay_set_click_through(window: tauri::WebviewWindow, enabled: bool) {
+    crate::window::set_window_click_through(&window, enabled);
 }
 
 #[tauri::command(async)]

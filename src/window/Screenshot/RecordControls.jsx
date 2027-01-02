@@ -1,8 +1,19 @@
-import { Pause, Play, Square, X } from 'lucide-react';
+import { Eraser, Pause, Pencil, Play, Square, X } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
-export default function RecordControls({ status, busy, confirming, onBack, onPause, onStop, onCancel }) {
+export default function RecordControls({
+    status,
+    busy,
+    confirming,
+    liveDraw = false,
+    onToggleLiveDraw,
+    onClearLiveDraw,
+    onBack,
+    onPause,
+    onStop,
+    onCancel,
+}) {
     const { t } = useTranslation();
     // Do not let the second click of a double click discard a recording.
     const [armed, setArmed] = React.useState(false);
@@ -69,6 +80,27 @@ export default function RecordControls({ status, busy, confirming, onBack, onPau
                     {time}
                     {paused ? ` · ${t('screen_record.paused')}` : ''}
                 </span>
+                {onToggleLiveDraw && (
+                    <button
+                        type='button'
+                        disabled={busy || failed}
+                        data-active={liveDraw}
+                        onClick={onToggleLiveDraw}
+                    >
+                        <Pencil />
+                        {t('screen_record.live_draw')}
+                    </button>
+                )}
+                {liveDraw && onClearLiveDraw && (
+                    <button
+                        type='button'
+                        disabled={busy || failed}
+                        onClick={onClearLiveDraw}
+                    >
+                        <Eraser />
+                        {t('screen_record.clear_draw')}
+                    </button>
+                )}
                 <button
                     type='button'
                     disabled={busy || failed}

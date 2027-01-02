@@ -39,6 +39,7 @@
         "nanoid": "^5.1.16",
         "next-themes": "^0.3.0",
         "ollama": "^0.5.9",
+        "qrcode": "^1.5.4",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
         "react-hot-toast": "^2.4.1",

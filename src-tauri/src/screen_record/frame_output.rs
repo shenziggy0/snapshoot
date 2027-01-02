@@ -1,20 +1,69 @@
 // Windows passes one decoded frame at a time. The same sink is exercised on every test host.
 use image::{
     codecs::gif::{GifEncoder, Repeat},
-    Delay, Frame, RgbaImage,
+    codecs::webp::WebPEncoder,
+    ColorType, Delay, Frame, RgbaImage,
 };
 use std::{
     ffi::c_void,
     fs::File,
-    io::{Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
 pub(super) struct Output {
     file: Option<File>,
     gif: Option<GifEncoder<File>>,
+    webp_frames: Option<Vec<Vec<u8>>>,
     dimensions: Option<(u32, u32)>,
     count: usize,
+}
+
+fn write_u24_le(buf: &mut Vec<u8>, value: u32) {
+    buf.push((value & 0xff) as u8);
+    buf.push(((value >> 8) & 0xff) as u8);
+    buf.push(((value >> 16) & 0xff) as u8);
+}
+
+fn append_chunk(buf: &mut Vec<u8>, tag: &[u8; 4], payload: &[u8]) {
+    buf.extend_from_slice(tag);
+    buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    buf.extend_from_slice(payload);
+    if payload.len() % 2 == 1 {
+        buf.push(0);
+    }
+}
+
+fn encode_animated_webp(width: u32, height: u32, vp8l_frames: &[Vec<u8>]) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(b"WEBP");
+    let mut vp8x = Vec::with_capacity(10);
+    vp8x.push(0x02); // Animation flag
+    vp8x.extend_from_slice(&[0u8; 3]);
+    write_u24_le(&mut vp8x, width.saturating_sub(1));
+    write_u24_le(&mut vp8x, height.saturating_sub(1));
+    append_chunk(&mut body, b"VP8X", &vp8x);
+
+    let anim = [0u8, 0, 0, 0, 0, 0]; // bg=transparent, loop=infinite
+    append_chunk(&mut body, b"ANIM", &anim);
+
+    for vp8l in vp8l_frames {
+        let mut anmf = Vec::with_capacity(16 + vp8l.len());
+        write_u24_le(&mut anmf, 0);
+        write_u24_le(&mut anmf, 0);
+        write_u24_le(&mut anmf, width.saturating_sub(1));
+        write_u24_le(&mut anmf, height.saturating_sub(1));
+        write_u24_le(&mut anmf, 100); // 100ms
+        anmf.push(0x02); // no alpha blend, do not dispose
+        append_chunk(&mut anmf, b"VP8L", vp8l);
+        append_chunk(&mut body, b"ANMF", &anmf);
+    }
+
+    let mut riff = Vec::with_capacity(8 + body.len());
+    riff.extend_from_slice(b"RIFF");
+    riff.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    riff.extend_from_slice(&body);
+    riff
 }
 
 impl Output {
@@ -22,6 +71,7 @@ impl Output {
         let mut output = Self {
             file: None,
             gif: None,
+            webp_frames: if mode == 3 { Some(Vec::new()) } else { None },
             dimensions: None,
             count: 0,
         };
@@ -65,6 +115,24 @@ impl Output {
                 Delay::from_numer_denom_ms(100, 1),
             ))
             .is_ok()
+        } else if let Some(frames) = &mut self.webp_frames {
+            let mut single = Vec::new();
+            if WebPEncoder::new_lossless(&mut single)
+                .encode(rgba.as_raw(), width, height, ColorType::Rgba8.into())
+                .is_ok()
+                && single.len() > 20
+                && &single[12..16] == b"VP8L"
+            {
+                let chunk_len = u32::from_le_bytes([single[16], single[17], single[18], single[19]]) as usize;
+                if single.len() >= 20 + chunk_len {
+                    frames.push(single[20..20 + chunk_len].to_vec());
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
         } else if let Some(file) = &mut self.file {
             self.count == 0 && rgba.write_to(file, image::ImageFormat::Png).is_ok()
         } else {
@@ -80,6 +148,21 @@ impl Output {
     pub(super) fn finish(mut self) -> Result<(), String> {
         let animated = self.gif.is_some();
         drop(self.gif.take());
+        if let Some(frames) = self.webp_frames.take() {
+            let Some(mut file) = self.file.take() else {
+                return Err("review.exportFailed".into());
+            };
+            let Some((width, height)) = self.dimensions else {
+                return Err("review.exportFailed".into());
+            };
+            if frames.is_empty() {
+                return Err("review.exportFailed".into());
+            }
+            let bytes = encode_animated_webp(width, height, &frames);
+            file.write_all(&bytes).map_err(|_| super::DISK_FAILED)?;
+            file.sync_all().map_err(|_| super::DISK_FAILED)?;
+            return Ok(());
+        }
         if let Some(mut file) = self.file {
             if self.count == 0 {
                 return Err("review.exportFailed".into());
@@ -177,5 +260,21 @@ mod tests {
             assert_eq!(frame.delay().numer_denom_ms(), (100, 1));
             assert_eq!(frame.buffer().get_pixel(0, 0).0, [n as u8, 12, 23, 255]);
         }
+    }
+
+    #[test]
+    fn webp_callback_writes_valid_animated_webp_container() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("animation.webp");
+        let mut output = Output::new(&path, 3).unwrap();
+        assert_eq!(send(&mut output, &[10, 20, 30, 0].repeat(16 * 12)), 1);
+        assert_eq!(send(&mut output, &[40, 50, 60, 0].repeat(16 * 12)), 1);
+        output.finish().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WEBP");
+        assert_eq!(&bytes[12..16], b"VP8X");
+        assert!(bytes.windows(4).any(|w| w == b"ANIM"));
+        assert_eq!(bytes.windows(4).filter(|w| *w == b"ANMF").count(), 2);
     }
 }

@@ -972,6 +972,41 @@ pub fn show_quick_access() -> Result<(), String> {
     reveal_quick_access()
 }
 
+pub fn open_history_quick_access() {
+    let _ = crate::image_io::spawn_main(|| {
+        if let Err(err) = reveal_quick_access() {
+            warn!("open history quick access failed: {err}");
+            return;
+        }
+        if let Some(window) = APP.get().and_then(|app| app.get_webview_window("quick_access")) {
+            let _ = window.set_focus();
+        }
+    });
+}
+
+pub fn edit_latest_capture() {
+    let _ = crate::image_io::spawn_main(|| match capture_history_list() {
+        Ok(items) => {
+            if let Some(latest) = items.into_iter().next() {
+                if let Err(err) = capture_history_edit(latest.id) {
+                    warn!("edit latest capture failed: {err}");
+                }
+            } else if let Some(app) = APP.get() {
+                use tauri_plugin_notification::NotificationExt;
+                let (title, body) = match get("app_language")
+                    .and_then(|value| value.as_str().map(str::to_owned))
+                    .as_deref()
+                {
+                    Some("zh_cn") | Some("zh_tw") => ("暂无历史截图", "请先截图后再使用历史标注"),
+                    _ => ("No capture history", "Take a screenshot before opening history annotation"),
+                };
+                let _ = app.notification().builder().title(title).body(body).show();
+            }
+        }
+        Err(err) => warn!("load capture history failed: {err}"),
+    });
+}
+
 pub(crate) fn hide_for_capture() {
     QUICK_PENDING.store(false, Ordering::SeqCst);
     if let Some(window) = APP.get().and_then(|app| app.get_webview_window("quick_access")) {

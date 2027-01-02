@@ -57,6 +57,28 @@ export default function Hotkey() {
     const [screenshotAnnotate, setScreenshotAnnotate] = useConfig('hotkey_screenshot_annotate', annotateDefault);
     const [screenRecord, setScreenRecord] = useConfig('hotkey_screen_record', osType === 'Windows_NT' ? 'F2' : '');
     const [pinClipboard, setPinClipboard] = useConfig('hotkey_pin_clipboard', pinDefault);
+    const [historyQuickAccess, setHistoryQuickAccess] = useConfig('hotkey_history_quick_access', '');
+    const [lastCaptureAnnotate, setLastCaptureAnnotate] = useConfig('hotkey_last_capture_annotate', '');
+    const [actions, setActions] = React.useState([]);
+    const [actionName, setActionName] = React.useState('');
+    const [actionStep, setActionStep] = React.useState('quick_ocr');
+    const [actionHotkey, setActionHotkey] = React.useState('');
+
+    React.useEffect(() => {
+        invoke('actions_list')
+            .then((list) => setActions(Array.isArray(list) ? list : []))
+            .catch(() => {});
+    }, []);
+
+    const saveActions = async (next) => {
+        try {
+            await invoke('actions_save', { presets: next });
+            setActions(next);
+            toast.success(t('config.hotkey.success'), { style: toastStyle });
+        } catch (error) {
+            toast.error(String(error), { style: toastStyle });
+        }
+    };
 
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
@@ -346,6 +368,152 @@ export default function Hotkey() {
                             }
                         />
                     )}
+                </div>
+                <div className='config-item'>
+                    <h3 className='my-auto'>{t('config.hotkey.history_quick_access')}</h3>
+                    {historyQuickAccess !== null && (
+                        <Input
+                            type='hotkey'
+                            variant='bordered'
+                            value={historyQuickAccess}
+                            label={t('config.hotkey.set_hotkey')}
+                            className='max-w-[50%]'
+                            onKeyDown={(e) => {
+                                keyDown(e, setHistoryQuickAccess);
+                            }}
+                            onFocus={() => {
+                                if (historyQuickAccess) unregister(historyQuickAccess);
+                                setHistoryQuickAccess('');
+                            }}
+                            endContent={
+                                <Button
+                                    size='sm'
+                                    variant='flat'
+                                    className={`${historyQuickAccess === '' && 'hidden'}`}
+                                    onPress={() => {
+                                        registerHandler('hotkey_history_quick_access', historyQuickAccess);
+                                    }}
+                                >
+                                    {t('common.ok')}
+                                </Button>
+                            }
+                        />
+                    )}
+                </div>
+                <div className='config-item'>
+                    <h3 className='my-auto'>{t('config.hotkey.last_capture_annotate')}</h3>
+                    {lastCaptureAnnotate !== null && (
+                        <Input
+                            type='hotkey'
+                            variant='bordered'
+                            value={lastCaptureAnnotate}
+                            label={t('config.hotkey.set_hotkey')}
+                            className='max-w-[50%]'
+                            onKeyDown={(e) => {
+                                keyDown(e, setLastCaptureAnnotate);
+                            }}
+                            onFocus={() => {
+                                if (lastCaptureAnnotate) unregister(lastCaptureAnnotate);
+                                setLastCaptureAnnotate('');
+                            }}
+                            endContent={
+                                <Button
+                                    size='sm'
+                                    variant='flat'
+                                    className={`${lastCaptureAnnotate === '' && 'hidden'}`}
+                                    onPress={() => {
+                                        registerHandler('hotkey_last_capture_annotate', lastCaptureAnnotate);
+                                    }}
+                                >
+                                    {t('common.ok')}
+                                </Button>
+                            }
+                        />
+                    )}
+                </div>
+                <div className='mt-4 border-t border-default-200 pt-4'>
+                    <h3 className='mb-2 font-medium'>{t('config.hotkey.custom_actions')}</h3>
+                    <div className='mb-3 flex flex-wrap items-center gap-2'>
+                        <Input
+                            size='sm'
+                            variant='bordered'
+                            className='max-w-[160px]'
+                            placeholder={t('config.hotkey.action_name')}
+                            value={actionName}
+                            onValueChange={setActionName}
+                        />
+                        <select
+                            aria-label={t('config.hotkey.action_step')}
+                            className='h-8 rounded-medium border border-default-200 bg-transparent px-2 text-sm'
+                            value={actionStep}
+                            onChange={(e) => setActionStep(e.target.value)}
+                        >
+                            <option value='capture'>{t('config.hotkey.screenshot_annotate')}</option>
+                            <option value='delay_3s'>{t('config.hotkey.action_delay_3s')}</option>
+                            <option value='delay_5s'>{t('config.hotkey.action_delay_5s')}</option>
+                            <option value='quick_ocr'>{t('capture_card.quick_ocr')}</option>
+                            <option value='ocr'>{t('config.hotkey.ocr_recognize')}</option>
+                            <option value='translate'>{t('config.hotkey.ocr_translate')}</option>
+                            <option value='pin_clipboard'>{t('config.hotkey.pin_clipboard')}</option>
+                            <option value='history_quick_access'>{t('config.hotkey.history_quick_access')}</option>
+                            <option value='last_capture_annotate'>{t('config.hotkey.last_capture_annotate')}</option>
+                        </select>
+                        <Input
+                            size='sm'
+                            variant='bordered'
+                            className='max-w-[180px]'
+                            placeholder={t('config.hotkey.set_hotkey')}
+                            value={actionHotkey}
+                            onKeyDown={(e) => keyDown(e, setActionHotkey)}
+                        />
+                        <Button
+                            size='sm'
+                            color='primary'
+                            variant='flat'
+                            onPress={() => {
+                                const name = actionName.trim() || actionStep;
+                                const next = [
+                                    ...actions,
+                                    {
+                                        id: `act_${Date.now()}`,
+                                        name,
+                                        hotkey: actionHotkey,
+                                        steps: [actionStep],
+                                    },
+                                ];
+                                setActionName('');
+                                setActionHotkey('');
+                                void saveActions(next);
+                            }}
+                        >
+                            {t('common.add')}
+                        </Button>
+                    </div>
+                    {actions.map((preset) => (
+                        <div key={preset.id} className='config-item py-1 text-sm'>
+                            <span>
+                                {preset.name} ({preset.steps.join(' → ')})
+                                {preset.hotkey ? ` · ${preset.hotkey}` : ''}
+                            </span>
+                            <div className='flex gap-2'>
+                                <Button
+                                    size='sm'
+                                    variant='flat'
+                                    onPress={() => invoke('actions_run', { id: preset.id }).catch((e) => toast.error(String(e), { style: toastStyle }))}
+                                >
+                                    {t('config.hotkey.action_run')}
+                                </Button>
+                                <Button
+                                    size='sm'
+                                    color='danger'
+                                    variant='light'
+                                    onPress={() => void saveActions(actions.filter((a) => a.id !== preset.id))}
+                                >
+                                    {t('common.delete')}
+                                </Button>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             </CardBody>
         </Card>

@@ -1,12 +1,14 @@
-import { Copy, FileText, Image, PanelTopOpen, RotateCw, X } from 'lucide-react';
+import { Copy, FileText, Image, PanelTopOpen, QrCode, RotateCw, X } from 'lucide-react';
 import { appWindow } from '../../utils/tauriWindow';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import React from 'react';
 import toast from 'react-hot-toast';
 
 import Toaster from '../../components/Toaster';
 import { useToastStyle } from '../../hooks';
+import { textToQrPngDataUrl } from '../../utils/qrPin';
 
 export function DockTab({ restore }) {
     const { t } = useTranslation();
@@ -40,6 +42,15 @@ export function PinnedText({ dock, text, onChange = undefined, onOriginal = unde
         try {
             await writeText(text);
             toast.success(t('capture_card.copied'), { style: toastStyle });
+        } catch (error) {
+            toast.error(error?.message ?? String(error), { style: toastStyle });
+        }
+    }
+    async function pinQr() {
+        try {
+            const dataUrl = await textToQrPngDataUrl(text);
+            await invoke('pin_png_base64', { data: dataUrl });
+            toast.success(t('pin.qr_pinned'), { style: toastStyle });
         } catch (error) {
             toast.error(error?.message ?? String(error), { style: toastStyle });
         }
@@ -120,6 +131,19 @@ export function PinnedText({ dock, text, onChange = undefined, onOriginal = unde
                         aria-hidden='true'
                     />
                     {t('annotate.copy_text')}
+                </button>
+                <button
+                    className='utility-secondary'
+                    type='button'
+                    disabled={busy || Boolean(error) || !text}
+                    onClick={pinQr}
+                    title={t('pin.to_qr')}
+                >
+                    <QrCode
+                        size={15}
+                        aria-hidden='true'
+                    />
+                    {t('pin.to_qr')}
                 </button>
             </footer>
             {dock.preview && <DockHint />}
